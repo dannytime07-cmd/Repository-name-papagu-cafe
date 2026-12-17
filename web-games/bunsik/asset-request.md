@@ -420,6 +420,7 @@ Row 3
 | 8 | `bg-shop.png` (기존 것을 덮어쓰기) |
 | 9 | `sheet-crew.png` |
 | 10 | `sheet-characters-happy.png` / `sheet-characters-meh.png` / `sheet-characters-cross.png` |
+| 11 | `bg-shop.png` (기존 것을 덮어쓰기) |
 
 ---
 
@@ -487,34 +488,59 @@ no frames or boxes around the characters.
 
 기쁨과 화남은 ChatGPT가 잘 그립니다. **"별로"는 슬픈 얼굴이나 약하게 화난 얼굴로 흘러가기 쉽습니다.** 받으시면 그것부터 보세요 — 눈썹이 가운데로 모여 있으면 화난 얼굴이고, 입꼬리가 아래로 처져 있으면 슬픈 얼굴입니다. 둘 다 아니고 **무표정에 가깝되 살짝 시큰둥**해야 맞습니다. 아니면 그 한 장만 다시 돌리시면 됩니다.
 
+
 ---
 
-## 그림을 직접 생성하기
+## 프롬프트 11 — 가게 배경 다시 (따뜻한 분식집)
 
-ChatGPT에 붙여넣고 받아오는 왕복 대신, OpenAI API로 직접 생성합니다.
+지금 배경은 스테인리스 쇼룸에 욕실 타일 바닥이라 삭막합니다. 따뜻하고 산뜻한 동네 분식집으로 다시 받습니다.
 
-### 키 넣기 (한 번만)
-
-```powershell
-$k = Read-Host "OpenAI API key"; Set-Content -Path "$HOME\.openai-key" -Value $k -NoNewline -Encoding ascii; Remove-Variable k
-```
-
-`C:\Users\fnnews\.openai-key` 에 저장됩니다. **저장소 바깥이라 커밋될 수 없습니다.** 키는 화면에 찍히지도, 명령 기록에 남지도 않습니다.
-
-platform.openai.com 에서 결제수단을 등록해야 이미지 생성이 열립니다.
-
-### 쓰기
+**현재 배경 `bg-shop.webp` 와 1차 캐릭터 시트를 둘 다 첨부**하세요. 배경만 주면 그림체가 캐릭터와 따로 놉니다.
 
 ```
-python tools/make-art.py new  prompts/bg-shop.txt assets/bg-shop.webp --size 1536x1024
-python tools/make-art.py edit prompts/bg-shop.txt assets/bg-shop.webp --from assets/bg-shop.webp assets/sheet-characters.webp
+Two images are attached: the inside of a small Korean snack bar, and a sheet of
+the characters who work and eat in it.
+
+Draw the same room again, from the same straight-on viewpoint, in exactly the
+art style of the character sheet: flat vector cartoon, thick clean outlines,
+soft cel shading, no photographic texture.
+
+Change the feeling of the place. The attached room is a stainless-steel
+showroom with pale grey bathroom tiles, and it is cold and unwelcoming. Make it
+a warm, cheerful, well-loved neighbourhood bunsik shop — the kind somebody's
+family has run for twenty years and keeps spotless. Specifically:
+
+- The floor must not read as bathroom tile. Use warm honey-toned wood boards,
+  or a soft cream-and-terracotta checker, in inviting colours. It is most of
+  the picture, so it carries the mood.
+- Warm the whole palette: cream, butter yellow, soft terracotta, warm wood,
+  one or two fresh green plants. Keep it bright and clean, never dingy, never
+  grey, never neon.
+- Keep the back counter equipment, but soften it: warm wood counter fronts, a
+  tiled splashback in a cheerful colour, hand-written paper menu strips on the
+  wall above it.
+
+The layout must stay exactly where it is, because the game places people on it:
+
+- A long service counter across the back of the room. Its front edge must sit
+  43% of the way down the image, and it must run from 17% to 89% of the width.
+- A narrow bar counter against the LEFT wall with three single stools along it,
+  seats at roughly (11%, 55%), (9%, 70%) and (7%, 84%). The stools must be
+  low and ordinary, about the height of a dining chair, not tall bar stools.
+- A doorway to the street at the lower right, around (95%, 93%).
+- Everything between those is empty floor. Draw no tables, no chairs other
+  than the three at the bar, no people, and nothing standing on the floor
+  between 30% and 96% of the way down: the game puts its own furniture there
+  and anything drawn in that space will have characters walking through it.
+
+Wide landscape image. No text in any language except the paper menu strips on
+the back wall, which may be unreadable squiggles. No UI, no frames, no borders,
+no watermark, no grid.
 ```
 
-`edit` 는 기존 그림을 같이 보내서 **그림체를 유지**합니다. 새 배경은 이쪽을 씁니다.
+### 자리가 어긋나면 전부 어긋납니다
 
-### 배경이 지켜야 하는 자리
-
-게임이 배경 위에 사람을 올려놓기 때문에, 이 위치들이 바뀌면 전부 어긋납니다. 비율은 이미지 가로/세로 기준입니다.
+게임이 배경 위에 사람을 세웁니다. 아래 위치가 바뀌면 손님이 의자 옆에 앉고 조리대가 허공에 뜹니다. 비율은 이미지 가로·세로 기준입니다.
 
 | 무엇 | 어디 |
 |---|---|
@@ -522,8 +548,10 @@ python tools/make-art.py edit prompts/bg-shop.txt assets/bg-shop.webp --from ass
 | 카운터 좌우 범위 | 17% ~ 89% |
 | 바 스툴 3개 (왼쪽 벽) | (11%, 55%) (9%, 70%) (7%, 84%) |
 | 입구 | (95%, 93%) |
-| 비어 있어야 할 바닥 | 위에서 30% ~ 96% |
+| **비워둬야 할 바닥** | 위에서 30% ~ 96% |
 
-바닥에 테이블·의자·사람을 그리면 안 됩니다 — 게임이 자기 가구를 거기 올리고, 캐릭터가 그림 위를 통과해 걸어갑니다.
+마지막 줄이 가장 중요합니다. **바닥에 테이블·의자·사람을 그리면 안 됩니다** — 게임이 자기 가구를 그 위에 또 올리고, 손님이 그림을 통과해 걸어갑니다.
 
-받은 뒤에는 실제 좌표를 그림에서 다시 재서 `src/sim/layout.js` 를 맞춥니다. 눈대중으로 찍으면 의자 옆에 떠서 앉습니다.
+스툴은 **식탁 의자 높이의 낮고 평범한 의자**로 못박았습니다. 지금 것은 높은 바 스툴이라 앉은 모습이 어정쩡합니다.
+
+받으시면 `bg-shop.png` 로 `assets/` 에 넣어주세요. 넣은 뒤에는 제가 **그림에서 실제 좌표를 다시 재서** `src/sim/layout.js` 를 맞춥니다 — 눈대중으로 찍으면 의자 옆에 떠서 앉습니다.
