@@ -6,6 +6,7 @@ import { drawCharacter, makeLook } from './character.js';
 import { CUSTOMER_TYPES, TEMPERS } from '../data/customers.js';
 import { WORLD_W, WORLD_H } from '../sim/layout.js';
 import { say, nameOf, hintOf } from '../i18n.js';
+import { MORALE } from '../data/operations.js';
 
 const PANEL = { w: 940, h: 560 };
 const PX = WORLD_W / 2 - PANEL.w / 2;
@@ -41,7 +42,7 @@ export function hitUpgrade(x, y, offers) {
   return null;
 }
 
-export function drawSettlement(ctx, record, offers, wallet, t) {
+export function drawSettlement(ctx, record, offers, wallet, t, crew) {
   ctx.save();
   ctx.fillStyle = 'rgba(14,11,10,.72)';
   ctx.fillRect(0, 0, WORLD_W, WORLD_H);
@@ -55,6 +56,7 @@ export function drawSettlement(ctx, record, offers, wallet, t) {
 
   drawBooks(ctx, record);
   drawCounts(ctx, record);
+  if (crew && crew.staff > 0) drawCrew(ctx, crew);
   drawFaces(ctx, record);
   drawUpgrades(ctx, offers, wallet);
 
@@ -93,6 +95,22 @@ function drawBooks(ctx, record) {
   });
   text(ctx, say(net < 0 ? 'settle.lost' : 'settle.kept'), right, PY + 188, {
     size: 14, color: '#8a8070', align: 'right', weight: 600,
+  });
+}
+
+// How the crew is doing, in the one place the player is deciding what to
+// spend tonight's money on. Without it a bonus is a button that buys nothing
+// you can see.
+function drawCrew(ctx, crew) {
+  const keen = crew.morale >= MORALE.willTend + 0.3;
+  const flagging = crew.morale < MORALE.willTend;
+  const word = say(keen ? 'crew.keen' : flagging ? 'crew.flagging' : 'crew.fine');
+  const color = keen ? '#1f6f52' : flagging ? '#c22a3f' : '#8a8070';
+  text(ctx, say('crew.count', { n: crew.staff }), PX + 40, PY + 196, {
+    size: 13, color: '#8a8070', weight: 600,
+  });
+  text(ctx, word, PX + 462, PY + 196, {
+    size: 14, color, align: 'right', weight: 800,
   });
 }
 

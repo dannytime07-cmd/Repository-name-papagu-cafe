@@ -33,6 +33,8 @@ import { SHOP_SIZES } from '../src/data/shops.js';
 import { SHOP_LOOKS, LOOK_IDS, DEFAULT_LOOK, shopLook } from '../src/data/looks.js';
 import { REACH, tendedBy, aloneRate, needsTending } from '../src/sim/kitchen.js';
 import { dishesAt } from '../src/data/menu.js';
+import { MORALE, BONUS, moraleRate, STAFF as CREW } from '../src/data/operations.js';
+import { moraleOf, bonusCost, restDay } from '../src/sim/progress.js';
 import { useLook, KITCHEN_LAYOUT, seatKind } from '../src/sim/layout.js';
 import { WORLD_H } from '../src/sim/layout.js';
 import { createHelpers, updateHelpers } from '../src/sim/helper.js';
@@ -871,6 +873,54 @@ function fullService(w, p) {
     check(`the ${id} room lets you reach its bins`, L.binY >= L.backWall - 60);
     check(`and keeps you out of its cabinets`, L.backWall < L.stationY);
   }
+}
+
+// --- 32. a bonus buys willingness, and it wears off -----------------------
+{
+  const p = createProgress();
+  check('a new crew starts willing enough to work a stove',
+    moraleOf(p) >= MORALE.willTend);
+
+  p.ops.staff = 2;
+  check('a bonus is paid per head', bonusCost(p) === 2 * BONUS.perHead);
+  check('and costs less than a day of their wages',
+    bonusCost(p) < 2 * CREW.dailyWage);
+
+  const purse = { money: 50000 };
+  const before = moraleOf(p);
+  check('paying one lifts them', buy(p, 'bonus', purse) && moraleOf(p) > before);
+  check('and it comes out of the till', purse.money === 50000 - 2 * BONUS.perHead);
+  check('it never lifts them past glad', moraleOf({ ...p, morale: 0.95 }) <= 1);
+
+  check('a crew that cannot be paid is not paid',
+    buy(p, 'bonus', { money: 10 }) === false);
+
+  const nobody = createProgress();
+  check('with nobody on shift there is nothing to pay',
+    buy(nobody, 'bonus', { money: 50000 }) === false);
+
+  // Left alone they wind down, and the game has to say so before they stop.
+  const tired = createProgress();
+  tired.ops.staff = 1;
+  let days = 0;
+  while (moraleOf(tired) >= MORALE.willTend && days < 20) { restDay(tired); days += 1; }
+  check('a crew never thanked stops going to the stove', days > 1 && days < 10,
+    `after ${days} days`);
+  check('and the shop is told before it happens',
+    offers(tired).some((o) => o.id === 'bonus'));
+
+  // It must be worth paying: keen people have to be meaningfully quicker.
+  const slow = moraleRate(0, MORALE.speed);
+  const fast = moraleRate(1, MORALE.speed);
+  check('willing people move faster than unwilling ones', fast > slow * 1.2,
+    `${slow} vs ${fast}`);
+  check('but nobody is ever twice the worker', fast < slow * 2);
+  check('and dawdling is the other way round',
+    moraleRate(1, MORALE.delay) < moraleRate(0, MORALE.delay));
+
+  // Robots are machines; the whole mechanic has to pass them by.
+  const shop = derive(tired);
+  check('the crew mood reaches the shop', typeof shop.morale === 'number');
 }
 
 console.log(failures === 0 ? '\nALL PASS' : `\n${failures} FAILED`);

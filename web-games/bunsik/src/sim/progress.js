@@ -5,7 +5,7 @@
 //  - people and machines are decisions you keep paying for (ops)
 
 import { UPGRADES, UPGRADE_IDS, costAt, maxLevel, valueAt } from '../data/upgrades.js';
-import { ORDER_MODES, PAY_MODES, STAFF, ROBOT } from '../data/operations.js';
+import { ORDER_MODES, PAY_MODES, STAFF, ROBOT, BONUS, MORALE } from '../data/operations.js';
 import { MENU } from '../data/menu.js';
 import { shopSize, DEFAULT_SHOP_SIZE } from '../data/shops.js';
 import { DEFAULT_LOOK } from '../data/looks.js';
@@ -17,12 +17,30 @@ export function createProgress() {
   return {
     levels,
     ops: { order: 'inperson', pay: 'inperson', staff: 0, robots: 0 },
+    morale: MORALE.start,
     // Chosen before the first customer, and never changed after.
     shop: { size: DEFAULT_SHOP_SIZE, owner: OWNER_CHOICES[0], look: DEFAULT_LOOK },
   };
 }
 
 export function levelOf(progress, id) { return progress.levels[id] || 0; }
+
+export function moraleOf(progress) {
+  const m = progress.morale;
+  return typeof m === 'number' ? Math.max(0, Math.min(1, m)) : MORALE.start;
+}
+
+// A bonus is paid per head, so it costs what the crew costs.
+export function bonusCost(progress) {
+  return (progress.ops.staff || 0) * BONUS.perHead;
+}
+
+// A day on your feet takes something out of anybody. Called once, when the
+// shutters come down, so a bonus paid tonight is felt tomorrow and not before.
+export function restDay(progress) {
+  progress.morale = Math.max(0, moraleOf(progress) + MORALE.perDay);
+  return progress.morale;
+}
 export function isMaxed(progress, id) { return levelOf(progress, id) >= maxLevel(id); }
 
 export function priceOf(progress, id) {
@@ -44,6 +62,7 @@ export function derive(progress) {
     dishes,
     size,
     owner: progress.shop?.owner || OWNER_CHOICES[0],
+    morale: moraleOf(progress),
     // The shop came with tables; the upgrade adds to them, up to what the
     // floor can physically hold.
     tableCount: Math.min(size.tables + valueAt('tables', levelOf(progress, 'tables')),
@@ -91,6 +110,13 @@ export function buy(progress, id, wallet) {
   if (id === 'staff_fire') {
     if (ops.staff <= 0) return false;
     ops.staff -= 1;                 // no cost, and no refund either
+    return true;
+  }
+  if (id === 'bonus') {
+    const due = bonusCost(progress);
+    if (!due || wallet.money < due) return false;
+    wallet.money -= due;
+    progress.morale = Math.min(1, moraleOf(progress) + BONUS.lift);
     return true;
   }
   if (id === 'robot') {
@@ -152,6 +178,18 @@ function opsOffers(progress) {
       price: ROBOT.cost, level: ops.robots, max: size.robotMax, daily: ROBOT.dailyUpkeep,
     });
   }
+  if (ops.staff > 0 && moraleOf(progress) < 1) {
+    const bonus = {
+      id: 'bonus', ...named(BONUS),
+      price: bonusCost(progress), level: 0, max: 1, daily: 0,
+    };
+    // Only a handful of offers fit on the screen. A bonus is worth one of
+    // those places when the crew is about to stop pulling its weight, and
+    // not when they are fine.
+    if (moraleOf(progress) < MORALE.willTend + 0.15) list.unshift(bonus);
+    else list.push(bonus);
+  }
+
   return list;
 }
 

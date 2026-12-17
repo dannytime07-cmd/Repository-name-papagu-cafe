@@ -26,7 +26,7 @@ import {
 import {
   drawSettlement, drawClosingBanner, hitNextButton, hitUpgrade,
 } from './render/settlement.js';
-import { createProgress, derive, offers, buy } from './sim/progress.js';
+import { createProgress, derive, offers, buy, restDay, moraleOf } from './sim/progress.js';
 import { pickStore, loadGame, saveGame, applySave } from './save.js';
 import { loadSheets } from './render/atlas.js';
 import { gameplayStart, gameplayStop } from './sdk.js';
@@ -248,6 +248,10 @@ function update(dt) {
       }
     }
     if (press.confirm || hitNextButton(press.x, press.y)) {
+      // Last night's bonus is felt from this morning; the day itself then
+      // takes its own bite out of them.
+      restDay(game.progress);
+      refreshShop();
       startNextDay(game.day, world);
       game.player.carry = null;
       game.spawnTimer = 1.4;
@@ -398,6 +402,15 @@ function render() {
           facing: d.helper.facing, turn: d.helper.facingVis,
           walkT: d.helper.walkT, moving: d.helper.moving, carry: d.helper.carry, apron: true,
         });
+        // Somebody standing about when there is a stove going needs an
+        // explanation on the spot, or it reads as the game being broken.
+        if (d.helper.flagging && !d.helper.carry) {
+          const sag = Math.sin(game.elapsed * 1.6 + d.helper.x) * 2;
+          text(ctx, '. .', d.helper.x, d.helper.y - 96 + sag, {
+            size: 20, color: 'rgba(255,255,255,.72)', stroke: 'rgba(0,0,0,.5)',
+            align: 'center', weight: 800,
+          });
+        }
       }
     } else if (d.player) {
       drawCharacter(ctx, {
@@ -415,7 +428,8 @@ function render() {
   drawHud();
   if (game.day.phase === 'closing') drawClosingBanner(ctx, game.day.closing);
   if (game.day.phase === 'settlement') {
-    drawSettlement(ctx, game.day.record, game.offers, game.wallet, game.elapsed);
+    drawSettlement(ctx, game.day.record, game.offers, game.wallet, game.elapsed,
+      { staff: game.progress.ops.staff, morale: moraleOf(game.progress) });
   }
   ctx.restore();
 }

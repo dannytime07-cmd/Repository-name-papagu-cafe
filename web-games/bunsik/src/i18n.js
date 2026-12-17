@@ -19,6 +19,10 @@ const STRINGS = {
     'hud.hint': 'Hold anywhere to move',
     'shop.takeaway': 'TAKEAWAY',
     'shop.full': 'FULL',
+    'crew.count': '{n} on shift',
+    'crew.keen': 'Glad to be here',
+    'crew.fine': 'Doing the job',
+    'crew.flagging': 'Dragging their feet',
     'kitchen.comeHere': 'Needs you',
     'day.lastOrders': 'LAST ORDERS',
 
@@ -66,6 +70,10 @@ const STRINGS = {
     'hud.hint': '아무 데나 누른 채로 움직이기',
     'shop.takeaway': '포장',
     'shop.full': '가득',
+    'crew.count': '알바 {n}명',
+    'crew.keen': '신나 있다',
+    'crew.fine': '할 만큼은 한다',
+    'crew.flagging': '기운이 없다',
     'kitchen.comeHere': '손이 필요해',
     'day.lastOrders': '마감 준비',
 

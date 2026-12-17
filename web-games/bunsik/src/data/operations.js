@@ -55,6 +55,36 @@ export const PAY_MODES = {
 
 // A person. Cheap to take on, and then they are paid every day whether the
 // shop was busy or not.
+// Paying people more gets you more out of them, which is the oldest lesson
+// in running a place and the one a game about it ought to let you find out by
+// trying. A bonus comes out of today's takings; what it buys arrives tomorrow,
+// and wears off if it is not paid again.
+export const BONUS = {
+  id: 'bonus',
+  label: 'Hand Out A Bonus',
+  labelKo: '보너스 주기',
+  hint: 'They work harder for it. It does not last.',
+  hintKo: '더 열심히 한다. 오래 가지는 않는다.',
+  perHead: 4000,
+  lift: 0.35,
+};
+
+// How willing the crew is, from dragging their feet to glad to be there.
+export const MORALE = {
+  start: 0.55,
+  perDay: -0.1,          // a day on your feet takes it out of anybody
+  // Below this they will still carry plates, because that is the job, but
+  // they stop going out of their way to work a stove nobody asked them to.
+  willTend: 0.35,
+  speed: [0.86, 1.14],   // at nothing, and at everything
+  delay: [1.18, 0.82],
+};
+
+export function moraleRate(morale, [low, high]) {
+  const m = Math.max(0, Math.min(1, morale));
+  return low + (high - low) * m;
+}
+
 export const STAFF = {
   id: 'staff',
   label: 'Hire A Part-Timer',

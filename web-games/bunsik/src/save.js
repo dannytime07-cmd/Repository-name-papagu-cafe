@@ -11,7 +11,7 @@
 import { dataModule } from './sdk.js';
 import { UPGRADE_IDS } from './data/upgrades.js';
 import { maxLevel } from './data/upgrades.js';
-import { ORDER_MODES, PAY_MODES, STAFF, ROBOT } from './data/operations.js';
+import { ORDER_MODES, PAY_MODES, STAFF, ROBOT, MORALE } from './data/operations.js';
 import { SHOP_SIZES, DEFAULT_SHOP_SIZE } from './data/shops.js';
 import { SHOP_LOOKS, DEFAULT_LOOK } from './data/looks.js';
 import { OWNER_CHOICES } from './data/sprites.js';
@@ -73,6 +73,7 @@ export function serialize(game) {
     },
     levels: { ...p.levels },
     ops: { ...p.ops },
+    morale: p.morale,
     shop: { ...p.shop },
     lang: getLang(),
   };
@@ -131,6 +132,9 @@ export function deserialize(text) {
   };
   const lang = LANGS.includes(raw.lang) ? raw.lang : null;
 
+  // A save from before the crew had a mood starts them where everyone starts.
+  const morale = typeof raw.morale === 'number' && raw.morale >= 0 && raw.morale <= 1
+    ? raw.morale : MORALE.start;
   const staff = intIn(ro.staff, 0, STAFF.max);
   const robots = intIn(ro.robots, 0, ROBOT.max);
   if (staff === null || robots === null) return null;
@@ -141,6 +145,7 @@ export function deserialize(text) {
     wallet,
     levels,
     ops: { order: ro.order, pay: ro.pay, staff, robots },
+    morale,
     shop,
     lang,
   };
@@ -178,6 +183,7 @@ export function applySave(game, state) {
   Object.assign(game.wallet, state.wallet);
   game.progress.levels = { ...game.progress.levels, ...state.levels };
   game.progress.ops = { ...game.progress.ops, ...state.ops };
+  game.progress.morale = state.morale;
   game.progress.shop = { ...game.progress.shop, ...state.shop };
   if (state.lang) setLang(state.lang);
   game.day.number = state.day;

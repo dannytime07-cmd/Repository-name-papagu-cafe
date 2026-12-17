@@ -5,7 +5,7 @@
 // A robot only carries food, so anything that needs a person still falls to
 // the owner or to staff.
 
-import { STAFF, ROBOT } from '../data/operations.js';
+import { STAFF, ROBOT, MORALE, moraleRate } from '../data/operations.js';
 import { makeLook } from '../render/character.js';
 import { MENU } from '../data/menu.js';
 import { tryPickup, needsTending } from './kitchen.js';
@@ -95,12 +95,12 @@ function pickTask(self, world, kitchen, helpers, d) {
   return null;
 }
 
-function moveTo(h, tx, ty, dt) {
+function moveTo(h, tx, ty, dt, keen = 1) {
   const dx = tx - h.x;
   const dy = ty - h.y;
   const dist = Math.hypot(dx, dy);
   if (dist < 3) { h.moving = false; return true; }
-  const step = Math.min(dist, h.speed * dt);
+  const step = Math.min(dist, h.speed * keen * dt);
   h.x += (dx / dist) * step;
   h.y += (dy / dist) * step;
   if (dx < -0.5) h.facing = -1;
@@ -120,6 +120,14 @@ function stillValid(task) {
 }
 
 export function updateHelpers(helpers, dt, world, kitchen, d) {
+  // A machine does not care whether it was thanked. Only the people do.
+  const morale = d && typeof d.morale === 'number' ? d.morale : MORALE.start;
+  const keen = moraleRate(morale, MORALE.speed);
+  const dawdle = moraleRate(morale, MORALE.delay);
+  const willTend = morale >= MORALE.willTend;
+  const paceOf = (h) => (h.kind === 'staff' ? keen : 1);
+  const waitOf = (h) => (h.kind === 'staff' ? dawdle : 1);
+
   for (const h of helpers) h.walkT += dt;
   for (const h of helpers) {
     h.cooldown = Math.max(0, h.cooldown - dt);
@@ -135,31 +143,36 @@ export function updateHelpers(helpers, dt, world, kitchen, d) {
       // With nothing to carry, a part-timer goes and works a stove rather
       // than standing about. It is the whole reason to hire one: a griddle
       // cooks nothing unless somebody is at it, and you cannot be.
-      const st = h.kind === 'staff' ? needsTending(kitchen, d) : null;
+      // Carrying plates is the job and gets done regardless. Going and
+      // working a stove nobody asked them to is the bit that depends on how
+      // they are being treated.
+      const st = h.kind === 'staff' && willTend ? needsTending(kitchen, d) : null;
       const home = h.kind === 'staff' ? STAFF_HOME : ROBOT_HOME;
       const to = st ? { x: st.x, y: st.y + 44 } : home;
-      moveTo(h, to.x, to.y, dt);
+      moveTo(h, to.x, to.y, dt, paceOf(h));
       h.tending = !!st;
+      h.flagging = h.kind === 'staff' && !willTend;
       continue;
     }
     h.tending = false;
+    h.flagging = false;
 
     const task = h.task;
     const target = task.type === 'deliver' && !h.carry
       ? { x: task.station.x, y: task.station.y + 44 }
       : partyPos(task.party);
 
-    if (!moveTo(h, target.x, target.y, dt)) continue;
+    if (!moveTo(h, target.x, target.y, dt, paceOf(h))) continue;
     if (h.cooldown > 0) continue;
 
     if (task.type === 'order') {
       tryTakeOrder(task.party);
       h.task = null;
-      h.cooldown = 0.3;
+      h.cooldown = 0.3 * waitOf(h);
     } else if (task.type === 'collect') {
       tryCollect(task.party, world);
       h.task = null;
-      h.cooldown = 0.3;
+      h.cooldown = 0.3 * waitOf(h);
     } else if (task.type === 'deliver') {
       if (!h.carry) {
         const at = task.station.output.findIndex((o) => o.dish === task.dish);
@@ -169,12 +182,12 @@ export function updateHelpers(helpers, dt, world, kitchen, d) {
         } else {
           h.task = null;              // somebody else got there first
         }
-        h.cooldown = 0.25;
+        h.cooldown = 0.25 * waitOf(h);
       } else {
         tryServe(task.party, h.carry.dishId, h.kind === 'robot');
         h.carry = null;
         h.task = null;
-        h.cooldown = 0.3;
+        h.cooldown = 0.3 * waitOf(h);
       }
     }
   }
