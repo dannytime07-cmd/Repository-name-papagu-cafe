@@ -12,7 +12,7 @@ import {
   spawnInto, updateParty, tryServe, tryTakeOrder, tryCollect,
   needsOrderTaken, needsCollecting, kioskTimeFor,
 } from '../src/sim/customer.js';
-import { CUSTOMER_TYPES, canServe } from '../src/data/customers.js';
+import { CUSTOMER_TYPES, CUSTOMER_IDS, canServe } from '../src/data/customers.js';
 import { MENU } from '../src/data/menu.js';
 import {
   createDay, updateDay, startNextDay, snapshotWallet, noteArrival,
@@ -23,6 +23,8 @@ import { createProgress, derive, offers, buy, priceOf } from '../src/sim/progres
 import { SHOP_SIZE_IDS } from '../src/data/shops.js';
 import { OWNER_CHOICES } from '../src/data/sprites.js';
 import { setLang, getLang, say, nameOf, hintOf } from '../src/i18n.js';
+import { moodOf } from '../src/render/party.js';
+import { MOOD_ART, PEOPLE } from '../src/data/sprites.js';
 import { hitStart, OPEN_BUTTON, ownerRect, sizeRect } from '../src/render/start.js';
 import { WORLD_H } from '../src/sim/layout.js';
 import { createHelpers, updateHelpers } from '../src/sim/helper.js';
@@ -668,6 +670,51 @@ function fullService(w, p) {
     return r.y + r.h > OPEN_BUTTON.y;
   });
   check('no card sits on top of the open button', !clash);
+}
+
+// --- 28. the face a customer is wearing -----------------------------------
+{
+  const face = (type, left, state = 'waiting', extra = {}) => moodOf({
+    type, patience: type.patience * left, state, flash: 0, angry: false, ...extra,
+  });
+  const gran = CUSTOMER_TYPES.grandma;
+
+  check('a fresh customer just looks like themselves', face(gran, 1) === null);
+  check('and still does most of the way down', face(gran, 0.7) === null);
+  check('past halfway they look unimpressed', face(gran, 0.45) === 'meh');
+  check('near the end they look cross', face(gran, 0.2) === 'cross');
+  check('walking out is cross whatever is left',
+    face(gran, 1, 'waiting', { angry: true }) === 'cross');
+  check('the moment of being served is happy',
+    face(gran, 0.2, 'waiting', { flash: 1 }) === 'happy');
+  check('eating after a short wait is happy', face(gran, 0.9, 'eating') === 'happy');
+  // Patience stops draining once the food lands, so the face at the table is
+  // a reading of the wait, not of the meal.
+  check('eating after a long one is not', face(gran, 0.4, 'eating') === 'meh');
+
+  // Each person is judged against their own patience, not a shared clock.
+  const student = CUSTOMER_TYPES.exam_student;
+  check('a short-fused customer and a patient one cross over at the same share',
+    face(student, 0.45) === face(gran, 0.45)
+    && student.patience !== gran.patience);
+  check('every mood a customer can wear has a sheet',
+    ['happy', 'meh', 'cross'].every((m) => MOOD_ART[m] && MOOD_ART[m].people));
+  check('and every customer has a face on each of them',
+    CUSTOMER_IDS.every((id) => {
+      const sprite = CUSTOMER_TYPES[id].look.sprite;
+      return ['happy', 'meh', 'cross'].every((m) => MOOD_ART[m].people[sprite]);
+    }));
+  // A face must never change how big somebody is.
+  check('no mood changes anyone\'s size',
+    CUSTOMER_IDS.every((id) => {
+      const sprite = CUSTOMER_TYPES[id].look.sprite;
+      const base = PEOPLE[sprite];
+      const drawn = base.frame[3] * base.scale;
+      return ['happy', 'meh', 'cross'].every((m) => {
+        const f = MOOD_ART[m].people[sprite];
+        return Math.abs(f.frame[3] * f.scale - drawn) < 0.5;
+      });
+    }));
 }
 
 console.log(failures === 0 ? '\nALL PASS' : `\n${failures} FAILED`);

@@ -242,9 +242,9 @@ function drawDrawnCharacter(ctx, c, baseArt) {
 function moodArtFor(c, art) {
   if (!c.mood) return art;
   const mood = MOOD_ART[c.mood];
-  const frame = mood && mood.frames[c.look.sprite];
-  if (!frame || !ready(mood.sheet)) return art;
-  return { sheet: mood.sheet, frame, scale: mood.scale };
+  const face = mood && mood.people[c.look.sprite];
+  if (!face || !ready(mood.sheet)) return art;
+  return { sheet: mood.sheet, frame: face.frame, scale: face.scale };
 }
 
 function drawAccessory(ctx, L, x, headY, headR, bodyY, bodyH, bodyW) {

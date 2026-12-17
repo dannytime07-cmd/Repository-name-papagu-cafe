@@ -29,7 +29,7 @@ function isSeated(p) {
 const MEH_BELOW = 0.58;
 const CROSS_BELOW = 0.3;
 
-function moodOf(p) {
+export function moodOf(p) {
   if (p.angry) return 'cross';
   if (p.flash > 0) return 'happy';   // the moment of being served, or of paying
   const left = p.patience / p.type.patience;

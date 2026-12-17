@@ -21,10 +21,9 @@ export const STATION_SHEET = 'stations';
 // The same cast drawn again with a different face.
 //
 // A mood sheet is a separate drawing, not an overlay, so nothing about its
-// layout can be assumed: it gets its own frame table and its own scale, keyed
-// by the same names as PEOPLE. A name missing from it simply keeps its
-// ordinary face, which is also what happens while the file is not there —
-// nothing is listed in SHEET_FILES until it exists, or every load is a 404.
+// layout is assumed: each face carries its own frame and its own scale, keyed
+// by the same names as PEOPLE. A name missing from a mood simply keeps its
+// ordinary face, which is also what happens while a file is still loading.
 export const MOOD_SHEETS = {
   happy: 'characters_happy',
   meh: 'characters_meh',
@@ -32,10 +31,85 @@ export const MOOD_SHEETS = {
 };
 
 export const MOOD_ART = {
-  happy: null,   // { sheet, scale, frames: { soldier: [x, y, w, h], ... } }
-  meh: null,
-  cross: null,
+  // Each face is scaled to the height that person is already drawn at, so
+  // changing mood never changes anyone's size.
+  happy: {
+    sheet: MOOD_SHEETS.happy,
+    people: {
+      owner: { frame: [53, 27, 145, 261], scale: 0.32196 },
+      soldier: { frame: [321, 25, 114, 263], scale: 0.32379 },
+      benefactor: { frame: [569, 27, 116, 261], scale: 0.32519 },
+      grandma: { frame: [810, 49, 136, 240], scale: 0.32437 },
+      uncle: { frame: [1053, 26, 154, 262], scale: 0.32288 },
+      student: { frame: [30, 345, 192, 254], scale: 0.32641 },
+      office: { frame: [287, 341, 178, 260], scale: 0.32536 },
+      teen: { frame: [543, 338, 167, 264], scale: 0.32363 },
+      date_woman: { frame: [801, 341, 156, 262], scale: 0.32503 },
+      date_man: { frame: [1070, 338, 119, 264], scale: 0.32576 },
+      rider: { frame: [44, 651, 163, 266], scale: 0.32225 },
+      tourist: { frame: [296, 653, 160, 264], scale: 0.32256 },
+      grump: { frame: [563, 653, 129, 264], scale: 0.3215 },
+      caller: { frame: [787, 653, 185, 264], scale: 0.32469 },
+      freeloader: { frame: [1044, 656, 170, 261], scale: 0.32304 },
+      parttimer: { frame: [20, 970, 213, 261], scale: 0.32519 },
+      child: { frame: [288, 979, 177, 239], scale: 0.25195 },
+      pregnant: { frame: [563, 963, 126, 270], scale: 0.31852 },
+      grandfather: { frame: [810, 972, 139, 253], scale: 0.3085 },
+      monk: { frame: [1075, 967, 111, 262], scale: 0.31524 },
+    },
+  },
+  meh: {
+    sheet: MOOD_SHEETS.meh,
+    people: {
+      owner: { frame: [53, 31, 146, 256], scale: 0.32825 },
+      soldier: { frame: [321, 27, 111, 260], scale: 0.32753 },
+      benefactor: { frame: [571, 29, 114, 258], scale: 0.32898 },
+      grandma: { frame: [811, 50, 135, 237], scale: 0.32848 },
+      uncle: { frame: [1054, 28, 152, 259], scale: 0.32662 },
+      student: { frame: [31, 346, 190, 253], scale: 0.3277 },
+      office: { frame: [288, 342, 177, 258], scale: 0.32789 },
+      teen: { frame: [546, 339, 162, 262], scale: 0.3261 },
+      date_woman: { frame: [803, 342, 152, 261], scale: 0.32627 },
+      date_man: { frame: [1070, 340, 117, 262], scale: 0.32824 },
+      rider: { frame: [45, 653, 161, 263], scale: 0.32593 },
+      tourist: { frame: [297, 654, 157, 262], scale: 0.32503 },
+      grump: { frame: [565, 656, 126, 259], scale: 0.32771 },
+      caller: { frame: [788, 655, 182, 261], scale: 0.32843 },
+      freeloader: { frame: [1046, 659, 166, 257], scale: 0.32807 },
+      parttimer: { frame: [21, 971, 211, 259], scale: 0.32771 },
+      child: { frame: [291, 982, 173, 234], scale: 0.25734 },
+      pregnant: { frame: [569, 965, 118, 266], scale: 0.32331 },
+      grandfather: { frame: [811, 974, 136, 248], scale: 0.31472 },
+      monk: { frame: [1076, 970, 109, 257], scale: 0.32138 },
+    },
+  },
+  cross: {
+    sheet: MOOD_SHEETS.cross,
+    people: {
+      owner: { frame: [52, 30, 146, 258], scale: 0.32571 },
+      soldier: { frame: [321, 26, 113, 261], scale: 0.32627 },
+      benefactor: { frame: [569, 28, 118, 260], scale: 0.32645 },
+      grandma: { frame: [806, 49, 142, 240], scale: 0.32437 },
+      uncle: { frame: [1053, 28, 155, 260], scale: 0.32536 },
+      student: { frame: [29, 346, 194, 254], scale: 0.32641 },
+      office: { frame: [287, 343, 179, 257], scale: 0.32916 },
+      teen: { frame: [543, 340, 169, 262], scale: 0.3261 },
+      date_woman: { frame: [800, 342, 159, 262], scale: 0.32503 },
+      date_man: { frame: [1067, 341, 126, 262], scale: 0.32824 },
+      rider: { frame: [44, 652, 163, 264], scale: 0.32469 },
+      tourist: { frame: [297, 653, 159, 263], scale: 0.32379 },
+      grump: { frame: [564, 655, 130, 262], scale: 0.32395 },
+      caller: { frame: [787, 654, 187, 263], scale: 0.32593 },
+      freeloader: { frame: [1044, 658, 170, 259], scale: 0.32554 },
+      parttimer: { frame: [21, 971, 211, 259], scale: 0.32771 },
+      child: { frame: [287, 981, 178, 237], scale: 0.25408 },
+      pregnant: { frame: [565, 964, 125, 268], scale: 0.3209 },
+      grandfather: { frame: [811, 973, 137, 250], scale: 0.31221 },
+      monk: { frame: [1075, 970, 112, 258], scale: 0.32013 },
+    },
+  },
 };
+
 
 export const SHEET_FILES = {
   [CHARACTER_SHEET]: 'sheet-characters.webp',
@@ -45,9 +119,9 @@ export const SHEET_FILES = {
   [FOOD2_SHEET]: 'sheet-food-2.webp',
   [PROPS_SHEET]: 'sheet-props.webp',
   [STATION_SHEET]: 'sheet-stations.webp',
-  // [MOOD_SHEETS.happy]: 'sheet-characters-happy.webp',
-  // [MOOD_SHEETS.meh]: 'sheet-characters-meh.webp',
-  // [MOOD_SHEETS.cross]: 'sheet-characters-cross.webp',
+  [MOOD_SHEETS.happy]: 'sheet-characters-happy.webp',
+  [MOOD_SHEETS.meh]: 'sheet-characters-meh.webp',
+  [MOOD_SHEETS.cross]: 'sheet-characters-cross.webp',
 };
 
 export const BACKGROUND_FILE = 'bg-shop.webp';
