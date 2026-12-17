@@ -9,7 +9,7 @@
 import { circle, fillRound, groundShadow, hash01, pick } from './draw.js';
 import { ready, drawSprite } from './atlas.js';
 import {
-  PEOPLE, FOOD, CHARACTER_SHEET, CHARACTER_HEIGHT, MOOD_SHEETS,
+  PEOPLE, FOOD, CHARACTER_HEIGHT, MOOD_ART,
 } from '../data/sprites.js';
 
 const SKIN   = ['#f6cda6', '#edb584', '#d49a68', '#b07545', '#8d5a33'];
@@ -212,17 +212,17 @@ function seatedPose(c) {
   };
 }
 
-function drawDrawnCharacter(ctx, c, art) {
+function drawDrawnCharacter(ctx, c, baseArt) {
   const pose = c.seated ? seatedPose(c) : poseOf(c);
   const turn = c.turn === undefined ? (c.facing === -1 ? -1 : 1) : c.turn;
-  const sheet = moodSheetFor(c, art);
+  const art = moodArtFor(c, baseArt);
 
   // Sitting people have no feet on show, so no shadow under them either.
   if (!c.seated) {
     groundShadow(ctx, c.x, c.y + 2, 17 - pose.lift * 0.9, 6.5 - pose.lift * 0.3);
   }
 
-  drawSprite(ctx, sheet, art.frame, c.x + pose.sway, c.y - pose.lift, art.scale, {
+  drawSprite(ctx, art.sheet, art.frame, c.x + pose.sway, c.y - pose.lift, art.scale, {
     turn, tilt: pose.tilt, sx: pose.sx, sy: pose.sy,
     crop: c.seated ? SEATED_CROP : undefined,
   });
@@ -234,13 +234,17 @@ function drawDrawnCharacter(ctx, c, art) {
   }
 }
 
-// A mood sheet is the same cast redrawn with a different face, so it only
-// applies to the cast it redraws. Anyone from another sheet, and everyone
-// while the file is missing or still loading, keeps their ordinary face.
-function moodSheetFor(c, art) {
-  if (!c.mood || art.sheet !== CHARACTER_SHEET) return art.sheet;
-  const mood = MOOD_SHEETS[c.mood];
-  return mood && ready(mood) ? mood : art.sheet;
+// A mood sheet is the whole cast redrawn with a different face. It is its own
+// drawing with its own layout, so the face comes with its own frame and scale
+// and never borrows the ordinary sheet's. Anyone the sheet does not redraw,
+// and everyone while the file is missing or still loading, keeps the face they
+// have.
+function moodArtFor(c, art) {
+  if (!c.mood) return art;
+  const mood = MOOD_ART[c.mood];
+  const frame = mood && mood.frames[c.look.sprite];
+  if (!frame || !ready(mood.sheet)) return art;
+  return { sheet: mood.sheet, frame, scale: mood.scale };
 }
 
 function drawAccessory(ctx, L, x, headY, headR, bodyY, bodyH, bodyW) {

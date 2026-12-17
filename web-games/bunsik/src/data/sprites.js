@@ -18,9 +18,19 @@ export const FOOD2_SHEET = 'food2';
 export const PROPS_SHEET = 'props';
 export const STATION_SHEET = 'stations';
 
-// The same cast drawn again with a different face. Nothing is listed in
-// SHEET_FILES until the file exists, or every load is a 404.
+// The same cast drawn again with a different face.
+//
+// A mood sheet is a separate drawing, not an overlay, so nothing about its
+// layout can be assumed: it gets its own frame table and its own scale, keyed
+// by the same names as PEOPLE. A name missing from it simply keeps its
+// ordinary face, which is also what happens while the file is not there —
+// nothing is listed in SHEET_FILES until it exists, or every load is a 404.
 export const MOOD_SHEETS = { happy: 'characters_happy', cross: 'characters_cross' };
+
+export const MOOD_ART = {
+  happy: null,   // { sheet, scale, frames: { soldier: [x, y, w, h], ... } }
+  cross: null,
+};
 
 export const SHEET_FILES = {
   [CHARACTER_SHEET]: 'sheet-characters.webp',

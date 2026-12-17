@@ -419,31 +419,51 @@ Row 3
 | 7 | `sheet-stations.png` |
 | 8 | `bg-shop.png` (기존 것을 덮어쓰기) |
 | 9 | `sheet-crew.png` |
+| 10 | `sheet-characters-happy.png` / `sheet-characters-cross.png` |
 
 ---
 
 ## 프롬프트 10 — 표정 시트 (기쁨 / 화남)
 
-캐릭터 한 명당 걷기 프레임을 따로 뽑으면 ChatGPT가 같은 인물을 일관되게 못 그립니다. 그래서 **걷기는 코드로 처리하고, 표정만 시트를 통째로 다시 받습니다.** 아래 프롬프트를 **두 번** 돌리되, 대괄호 부분만 바꿔주세요. 둘 다 **1차 캐릭터 시트를 반드시 첨부**해야 합니다.
+한 명씩 걷기 프레임을 뽑으면 ChatGPT가 같은 인물을 일관되게 못 그립니다. 그래서 **움직임은 코드가 만들고, 표정만 시트를 통째로 다시 받습니다.**
+
+아래 프롬프트를 **두 번** 돌리고, 대괄호 부분만 바꿔주세요. 두 번 모두 **1차 캐릭터 시트와 추가 손님 4명 시트를 둘 다 첨부**해야 합니다. 손님이 20명으로 늘었으니 한 장에 5열 4행으로 받습니다.
 
 ```
-Here is a character sheet (attached). Redraw this exact same sheet, with the
-same 16 characters in the same 4x4 order, the same clothes, the same hair, the
-same body proportions, the same poses, the same scale and the same positions
-in the grid.
+Two character sheets are attached. Sheet A has 16 characters, sheet B has 4.
 
-Change one thing only: every character's FACIAL EXPRESSION.
+Draw ONE new sheet containing all 20 of those characters: the 16 from sheet A
+first, in their existing reading order, then the 4 from sheet B. Lay them out
+in a 5 across by 4 down grid, reading left to right, top to bottom.
 
-Make every one of them [기쁨: visibly delighted — bright open smile, raised
+Every character must keep exactly what they already have: the same face shape,
+the same hair, the same clothes, the same accessories, the same body
+proportions, the same standing pose, the same colours. Match the art style of
+the attached sheets exactly.
+
+Change one thing only: each character's FACIAL EXPRESSION.
+
+Make all 20 of them [기쁨: visibly delighted — a bright open smile, raised
 cheeks, happy curved eyes, eyebrows lifted] [화남: visibly annoyed — frowning,
-lowered eyebrows drawn together, flat or downturned mouth, impatient eyes].
+eyebrows lowered and drawn together, a flat or downturned mouth, impatient
+narrowed eyes].
 
 Keep it friendly and comic, never frightening or cruel — this is a cheerful
-mobile game.
+game.
 
-Same 1024x1024 size, same fully transparent background, same flat vector
-cartoon style with thick clean outlines and soft cel shading. Absolutely no
-text, no letters, no numbers, no background, no ground shadows.
+Leave a clear empty gap between every character. No character may touch or
+overlap another, and none may touch the edge of the image.
+
+1024x1024, fully transparent background, flat vector cartoon style with thick
+clean outlines and soft cel shading. Absolutely no text, no letters, no
+numbers, no speech bubbles, no background, no ground shadows, no grid lines,
+no frames or boxes around the characters.
 ```
 
-받으시면 `sheet-characters-happy.png` / `sheet-characters-cross.png` 로 `assets/`에 넣어주세요.
+### 왜 이렇게 쓰는지
+
+**순서는 지켜야 하고, 위치는 안 지켜도 됩니다.** 코드가 표정 시트를 따로 읽어서 자기 좌표를 만들기 때문에, 원본과 픽셀 위치가 달라도 괜찮습니다. 대신 **누가 몇 번째인지**로 이름을 붙이므로 순서가 틀어지면 엉뚱한 사람 얼굴이 됩니다.
+
+**"빈 간격을 두라"가 중요합니다.** 지난번 음식 시트에서 오무라이스와 제육덮밥이 맞닿아서 한 덩어리로 잘렸습니다. 글자·말풍선·격자선을 금지하는 것도 같은 이유입니다 — 그림의 일부로 같이 잘려 들어갑니다.
+
+받으시면 `sheet-characters-happy.png` / `sheet-characters-cross.png` 로 `assets/`에 넣어주세요. 두 장이 다 들어와야 켭니다 — 한 장만 있으면 기쁜 얼굴은 바뀌는데 화난 얼굴은 안 바뀌어서 더 이상해 보입니다.
