@@ -1,0 +1,212 @@
+// End of day. What came in, what went out, who came through the door, and
+// what the takings could be spent on.
+
+import { fillRound, text, circle } from './draw.js';
+import { drawCharacter, makeLook } from './character.js';
+import { CUSTOMER_TYPES, TEMPERS } from '../data/customers.js';
+import { WORLD_W, WORLD_H } from '../sim/layout.js';
+
+const PANEL = { w: 940, h: 560 };
+const PX = WORLD_W / 2 - PANEL.w / 2;
+const PY = WORLD_H / 2 - PANEL.h / 2;
+
+const COL_R = PX + 520;
+const ROW_W = 384;
+const ROW_H = 62;
+const ROW_TOP = PY + 112;
+const ROW_GAP = 8;
+
+export const NEXT_BUTTON = {
+  x: WORLD_W / 2 - 130,
+  y: PY + PANEL.h - 62,
+  w: 260,
+  h: 48,
+};
+
+export function upgradeRowRect(i) {
+  return { x: COL_R, y: ROW_TOP + i * (ROW_H + ROW_GAP), w: ROW_W, h: ROW_H };
+}
+
+function inside(r, x, y) {
+  return x >= r.x && x <= r.x + r.w && y >= r.y && y <= r.y + r.h;
+}
+
+export function hitNextButton(x, y) { return inside(NEXT_BUTTON, x, y); }
+
+export function hitUpgrade(x, y, offers) {
+  for (let i = 0; i < offers.length; i++) {
+    if (inside(upgradeRowRect(i), x, y)) return offers[i].id;
+  }
+  return null;
+}
+
+export function drawSettlement(ctx, record, offers, wallet, t) {
+  ctx.save();
+  ctx.fillStyle = 'rgba(14,11,10,.72)';
+  ctx.fillRect(0, 0, WORLD_W, WORLD_H);
+
+  fillRound(ctx, PX, PY, PANEL.w, PANEL.h, 20, '#fdf6ea');
+  fillRound(ctx, PX, PY, PANEL.w, 60, 20, '#c0442f');
+  fillRound(ctx, PX, PY + 40, PANEL.w, 20, 0, '#c0442f');
+  text(ctx, `DAY ${record.number} CLOSED`, WORLD_W / 2, PY + 39, {
+    size: 26, color: '#fff', align: 'center', weight: 800,
+  });
+
+  drawBooks(ctx, record);
+  drawCounts(ctx, record);
+  drawFaces(ctx, record);
+  drawUpgrades(ctx, offers, wallet);
+
+  const pulse = 1 + Math.sin(t * 4) * 0.02;
+  ctx.save();
+  ctx.translate(NEXT_BUTTON.x + NEXT_BUTTON.w / 2, NEXT_BUTTON.y + NEXT_BUTTON.h / 2);
+  ctx.scale(pulse, pulse);
+  fillRound(ctx, -NEXT_BUTTON.w / 2, -NEXT_BUTTON.h / 2, NEXT_BUTTON.w, NEXT_BUTTON.h, 13, '#2dbd8a');
+  text(ctx, 'OPEN TOMORROW', 0, 7, { size: 20, color: '#fff', align: 'center', weight: 800 });
+  ctx.restore();
+  ctx.restore();
+}
+
+// Takings, then what it cost to be open, then what is actually left.
+function drawBooks(ctx, record) {
+  const right = PX + 462;
+  const line = (label, value, y, color, prefix = '') => {
+    text(ctx, label, PX + 40, y, { size: 15, color: '#8a8070', weight: 600 });
+    text(ctx, prefix + value.toLocaleString(), right, y, {
+      size: 19, color, align: 'right', weight: 700,
+    });
+  };
+
+  line('takings', record.revenue, PY + 96, '#2b2b33');
+  line('wages and upkeep', record.wages, PY + 124, '#ef476f', record.wages > 0 ? '-' : '');
+
+  ctx.fillStyle = 'rgba(138,128,112,.3)';
+  ctx.fillRect(PX + 40, PY + 138, 422, 1);
+
+  const net = record.net;
+  const netColor = net > 0 ? '#1f6f52' : net < 0 ? '#c22a3f' : '#2b2b33';
+  circle(ctx, PX + 56, PY + 176, 15, net < 0 ? '#e8b4b4' : '#ffd166');
+  circle(ctx, PX + 56, PY + 176, 10, net < 0 ? '#d79595' : '#f2b749');
+  text(ctx, (net < 0 ? '-' : '') + Math.abs(net).toLocaleString(), PX + 82, PY + 188, {
+    size: 38, color: netColor, weight: 800,
+  });
+  text(ctx, net < 0 ? 'lost today' : 'kept today', right, PY + 188, {
+    size: 14, color: '#8a8070', align: 'right', weight: 600,
+  });
+}
+
+function drawCounts(ctx, record) {
+  const stats = [
+    { label: 'served',  value: record.served,   color: '#2dbd8a' },
+    { label: 'left',    value: record.walkouts, color: '#ef476f' },
+    { label: 'unpaid',  value: record.unpaid,   color: '#e08b00' },
+    { label: 'covered', value: record.covered,  color: '#3d8bfd' },
+  ];
+  stats.forEach((s, i) => {
+    const sx = PX + 40 + i * 108;
+    fillRound(ctx, sx, PY + 214, 98, 62, 10, '#f1e8d8');
+    text(ctx, String(s.value), sx + 49, PY + 250, {
+      size: 24, color: s.color, align: 'center', weight: 800,
+    });
+    text(ctx, s.label, sx + 49, PY + 268, {
+      size: 11, color: '#8a8070', align: 'center', weight: 600,
+    });
+  });
+}
+
+function drawFaces(ctx, record) {
+  text(ctx, 'WHO CAME IN', PX + 40, PY + 306, { size: 14, color: '#8a8070', weight: 800 });
+  const entries = Object.entries(record.met).sort((a, b) => b[1] - a[1]).slice(0, 5);
+
+  if (entries.length === 0) {
+    text(ctx, 'Nobody came in today.', PX + 40, PY + 350, {
+      size: 17, color: '#b5ab99', weight: 600,
+    });
+    return;
+  }
+
+  entries.forEach(([id, count], i) => {
+    const type = CUSTOMER_TYPES[id];
+    if (!type) return;
+    const cx = PX + 82 + i * 90;
+    fillRound(ctx, cx - 38, PY + 320, 76, 108, 12, '#f1e8d8');
+    fillRound(ctx, cx - 38, PY + 320, 76, 5, 2.5, TEMPERS[type.temper].ring);
+
+    ctx.save();
+    ctx.translate(cx, PY + 402);
+    ctx.scale(0.72, 0.72);
+    drawCharacter(ctx, {
+      x: 0, y: 0, look: makeLook(900 + i, type.look || {}),
+      facing: 1, walkT: 0, moving: false, carry: null, apron: false,
+    });
+    ctx.restore();
+
+    text(ctx, `x${count}`, cx, PY + 422, {
+      size: 15, color: '#2b2b33', align: 'center', weight: 800,
+    });
+  });
+}
+
+function drawUpgrades(ctx, offers, wallet) {
+  text(ctx, 'RUN THE SHOP', COL_R, PY + 92, { size: 14, color: '#8a8070', weight: 800 });
+  circle(ctx, COL_R + ROW_W - 84, PY + 86, 11, '#ffd166');
+  text(ctx, wallet.money.toLocaleString(), COL_R + ROW_W - 68, PY + 93, {
+    size: 18, color: wallet.money < 0 ? '#c22a3f' : '#2b2b33', weight: 800,
+  });
+
+  if (offers.length === 0) {
+    fillRound(ctx, COL_R, ROW_TOP, ROW_W, ROW_H, 12, '#f1e8d8');
+    text(ctx, 'The shop has everything it needs.', COL_R + 18, ROW_TOP + 37, {
+      size: 16, color: '#b5ab99', weight: 600,
+    });
+    return;
+  }
+
+  offers.forEach((o, i) => {
+    const r = upgradeRowRect(i);
+    const free = o.price === 0;
+    const afford = free || wallet.money >= o.price;
+    const bg = o.refund ? '#f6eef1' : afford ? '#eaf7f1' : '#f1e8d8';
+    fillRound(ctx, r.x, r.y, r.w, r.h, 12, bg);
+    if (afford) {
+      ctx.save();
+      ctx.strokeStyle = o.refund ? '#c98ba0' : '#2dbd8a';
+      ctx.lineWidth = 2;
+      ctx.strokeRect(r.x + 1, r.y + 1, r.w - 2, r.h - 2);
+      ctx.restore();
+    }
+
+    const title = afford ? (o.refund ? '#8d4a63' : '#1f6f52') : '#8a8070';
+    text(ctx, o.label, r.x + 14, r.y + 25, { size: 15, color: title, weight: 800 });
+    text(ctx, o.hint, r.x + 14, r.y + 45, { size: 12, color: '#9a9080', weight: 600 });
+
+    if (o.max > 1) {
+      text(ctx, `${o.level}/${o.max}`, r.x + r.w - 14, r.y + 45, {
+        size: 11, color: '#b5ab99', align: 'right', weight: 700,
+      });
+    }
+
+    if (!free) {
+      circle(ctx, r.x + r.w - 88, r.y + 21, 8, afford ? '#ffd166' : '#ded5c4');
+      text(ctx, o.price.toLocaleString(), r.x + r.w - 14, r.y + 27, {
+        size: 16, color: afford ? '#2b2b33' : '#b5ab99', align: 'right', weight: 800,
+      });
+    }
+
+    // What this choice costs every day from now on.
+    if (o.daily) {
+      const sign = o.daily > 0 ? '+' : '';
+      text(ctx, `${sign}${o.daily.toLocaleString()}/day`, r.x + r.w - 14, free ? r.y + 27 : r.y + 45, {
+        size: 12, color: o.daily > 0 ? '#c2593f' : '#1f6f52', align: 'right', weight: 700,
+      });
+    }
+  });
+}
+
+export function drawClosingBanner(ctx) {
+  const w = 300;
+  fillRound(ctx, WORLD_W / 2 - w / 2, 84, w, 46, 12, 'rgba(192,68,47,.92)');
+  text(ctx, 'LAST ORDERS', WORLD_W / 2, 114, {
+    size: 22, color: '#fff', align: 'center', weight: 800,
+  });
+}

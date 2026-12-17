@@ -1,0 +1,170 @@
+// Part-timers and serving robots.
+//
+// They do the same walking the owner does, which is the point: hiring buys
+// back the owner's time, and the daily wage is what that time costs.
+// A robot only carries food, so anything that needs a person still falls to
+// the owner or to staff.
+
+import { STAFF, ROBOT } from '../data/operations.js';
+import { makeLook } from '../render/character.js';
+import { MENU } from '../data/menu.js';
+import { tryPickup } from './kitchen.js';
+import { needsOrderTaken, needsCollecting, tryTakeOrder, tryCollect, tryServe } from './customer.js';
+import { seatPos } from './layout.js';
+
+const STAFF_HOME = { x: 300, y: 330 };
+const ROBOT_HOME = { x: 860, y: 330 };
+const REACH = 54;
+
+let seed = 500;
+
+export function createHelpers(d, previous = []) {
+  const keep = (kind, n, home, make) => {
+    const existing = previous.filter((h) => h.kind === kind).slice(0, n);
+    while (existing.length < n) existing.push(make(existing.length));
+    return existing;
+  };
+
+  const staff = keep('staff', d.staff || 0, STAFF_HOME, (i) => ({
+    kind: 'staff',
+    x: STAFF_HOME.x + i * 40, y: STAFF_HOME.y,
+    speed: STAFF.speed,
+    look: makeLook(seed++, { shirt: '#f0a500', hairStyle: i % 2 ? 'bun' : 'short' }),
+    carry: null, task: null, walkT: 0, facing: 1, moving: false, cooldown: 0,
+  }));
+
+  const robots = keep('robot', d.robots || 0, ROBOT_HOME, (i) => ({
+    kind: 'robot',
+    x: ROBOT_HOME.x + i * 48, y: ROBOT_HOME.y,
+    speed: ROBOT.speed,
+    carry: null, task: null, walkT: 0, facing: 1, moving: false, cooldown: 0,
+  }));
+
+  return [...staff, ...robots];
+}
+
+function partyPos(p) {
+  if (p.seatKeys.length) {
+    const s = seatPos(p.seatKeys[0]);
+    return { x: s.x, y: s.y };
+  }
+  return { x: p.x, y: p.y };
+}
+
+function taken(helpers, self, party) {
+  return helpers.some((h) => h !== self && h.task && h.task.party === party);
+}
+
+// A plate already on the pass that somebody in the room is waiting for.
+function findDeliverable(kitchen, world, helpers, self, d) {
+  for (const st of kitchen.stations) {
+    if (!st.output.length || !d.dishes.has(st.dish)) continue;
+    for (const p of world.parties) {
+      if (p.gone || p.state !== 'waiting') continue;
+      if (p.ordered[p.servedCount] !== st.dish) continue;
+      if (taken(helpers, self, p)) continue;
+      return { type: 'deliver', station: st, party: p, dish: st.dish };
+    }
+  }
+  return null;
+}
+
+function pickTask(self, world, kitchen, helpers, d) {
+  const canPerson = self.kind === 'staff';
+
+  if (canPerson && d.orderMode?.needsVisit) {
+    for (const p of world.parties) {
+      if (!p.gone && needsOrderTaken(p) && !taken(helpers, self, p)) {
+        return { type: 'order', party: p };
+      }
+    }
+  }
+
+  const deliver = findDeliverable(kitchen, world, helpers, self, d);
+  if (deliver) return deliver;
+
+  if (canPerson && d.payMode?.needsVisit) {
+    for (const p of world.parties) {
+      if (!p.gone && needsCollecting(p) && !taken(helpers, self, p)) {
+        return { type: 'collect', party: p };
+      }
+    }
+  }
+  return null;
+}
+
+function moveTo(h, tx, ty, dt) {
+  const dx = tx - h.x;
+  const dy = ty - h.y;
+  const dist = Math.hypot(dx, dy);
+  if (dist < 3) { h.moving = false; return true; }
+  const step = Math.min(dist, h.speed * dt);
+  h.x += (dx / dist) * step;
+  h.y += (dy / dist) * step;
+  if (dx < -0.5) h.facing = -1;
+  if (dx > 0.5) h.facing = 1;
+  h.moving = true;
+  h.walkT += dt;
+  return false;
+}
+
+function stillValid(task) {
+  const p = task.party;
+  if (!p || p.gone) return false;
+  if (task.type === 'order') return needsOrderTaken(p);
+  if (task.type === 'collect') return needsCollecting(p);
+  if (task.type === 'deliver') return p.state === 'waiting' && p.ordered[p.servedCount] === task.dish;
+  return false;
+}
+
+export function updateHelpers(helpers, dt, world, kitchen, d) {
+  for (const h of helpers) {
+    h.cooldown = Math.max(0, h.cooldown - dt);
+
+    if (h.task && !stillValid(h.task)) {
+      h.task = null;
+      h.carry = null;                 // the plate goes back on the pass
+    }
+    if (!h.task) {
+      h.task = pickTask(h, world, kitchen, helpers, d);
+    }
+    if (!h.task) {
+      const home = h.kind === 'staff' ? STAFF_HOME : ROBOT_HOME;
+      moveTo(h, home.x, home.y, dt);
+      continue;
+    }
+
+    const task = h.task;
+    const target = task.type === 'deliver' && !h.carry
+      ? { x: task.station.x, y: task.station.y + 44 }
+      : partyPos(task.party);
+
+    if (!moveTo(h, target.x, target.y, dt)) continue;
+    if (h.cooldown > 0) continue;
+
+    if (task.type === 'order') {
+      tryTakeOrder(task.party);
+      h.task = null;
+      h.cooldown = 0.3;
+    } else if (task.type === 'collect') {
+      tryCollect(task.party, world);
+      h.task = null;
+      h.cooldown = 0.3;
+    } else if (task.type === 'deliver') {
+      if (!h.carry) {
+        const got = tryPickup(kitchen, h.x, h.y, d);
+        if (got && got.kind === 'dish') {
+          h.carry = { kind: 'dish', dishId: got.dishId, dish: MENU[got.dishId] };
+        } else {
+          h.task = null;              // somebody else got there first
+        }
+        h.cooldown = 0.25;
+      } else {
+        tryServe(task.party, h.carry.dishId, h.kind === 'robot');
+        h.carry = null;
+        h.task = null;
+        h.cooldown = 0.3;
+      }
+    }
+  }
+}

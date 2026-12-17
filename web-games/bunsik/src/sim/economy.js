@@ -1,0 +1,106 @@
+// Prices, satisfaction, tips and the cost of running the place.
+
+import { MENU } from '../data/menu.js';
+import { CUSTOMER_TYPES } from '../data/customers.js';
+import { FULL_SHOP } from './kitchen.js';
+import { ORDER_MODES, PAY_MODES, STAFF, ROBOT } from '../data/operations.js';
+
+const DEFAULT_OPS = {
+  orderMode: ORDER_MODES.inperson,
+  payMode: PAY_MODES.inperson,
+  staff: 0,
+  robots: 0,
+};
+
+function ops(d) {
+  return {
+    orderMode: d.orderMode || DEFAULT_OPS.orderMode,
+    payMode: d.payMode || DEFAULT_OPS.payMode,
+  };
+}
+
+export function createWallet() {
+  return { money: 0, served: 0, walkouts: 0, covered: 0, unpaid: 0, wages: 0 };
+}
+
+// 0..1, from how much patience was left, then adjusted by how they were
+// treated: a person taking the order counts for something, and being handed
+// food by a machine does not land the same way with everyone.
+export function satisfactionOf(party, d = FULL_SHOP) {
+  const { orderMode } = ops(d);
+  let sat = (party.patience / party.type.patience) * 1.15;
+  sat *= orderMode.satisfaction ?? 1;
+  if (party.servedByRobot) {
+    sat *= party.type.prefersPeople ? 0.86 : 1.05;
+  }
+  return Math.max(0, Math.min(1, sat));
+}
+
+export function billFor(party) {
+  let total = 0;
+  for (const dishId of party.ordered) total += MENU[dishId].price;
+  return Math.round(total * party.type.payMult);
+}
+
+// A bill can be quietly covered by someone else in the room.
+export function findPatron(party, parties) {
+  for (const other of parties) {
+    if (other === party || other.gone) continue;
+    const pays = other.type.relations?.paysFor;
+    if (pays && pays.includes(party.type.id)) return other;
+  }
+  return null;
+}
+
+export function settleBill(wallet, party, parties, d = FULL_SHOP, rand = Math.random) {
+  const { payMode } = ops(d);
+  const sat = satisfactionOf(party, d);
+  let amount = billFor(party);
+  const patron = findPatron(party, parties);
+
+  if (patron) {
+    amount = Math.round(amount * (patron.type.relations.payBonus || 1));
+    wallet.covered += 1;
+  }
+  // Hardly anyone tips a screen.
+  if (sat > 0.55 && rand() < party.type.tipChance * payMode.tipMult) {
+    amount = Math.round(amount * 1.25);
+  }
+  amount = Math.round(amount * (0.55 + 0.45 * sat));
+
+  wallet.money += amount;
+  wallet.served += 1;
+  return { amount, satisfaction: sat, patron, robot: !!party.servedByRobot };
+}
+
+export function registerWalkout(wallet) { wallet.walkouts += 1; }
+
+// Ate, waited for someone to take the money, gave up and left.
+export function registerUnpaid(wallet) { wallet.unpaid += 1; }
+
+// How fast patience drains for one party, given everyone else in the room.
+export function roomPressureFor(party, parties) {
+  let aura = 0;
+  for (const other of parties) {
+    if (other === party || other.gone) continue;
+    if (!WAITING_STATES.has(other.state)) continue;
+    aura += other.type.relations?.auraPatience || 0;
+  }
+  return Math.max(0.4, Math.min(2.2, 1 + aura));
+}
+
+export const WAITING_STATES = new Set(['waiting', 'awaiting_order', 'at_kiosk']);
+
+// What tomorrow costs before a single customer walks in.
+export function dailyCostOf(d) {
+  return (d.staff || 0) * STAFF.dailyWage + (d.robots || 0) * ROBOT.dailyUpkeep;
+}
+
+export function payWages(wallet, d) {
+  const cost = dailyCostOf(d);
+  wallet.money -= cost;
+  wallet.wages += cost;
+  return cost;
+}
+
+export const TEMPER_OF = (id) => CUSTOMER_TYPES[id].temper;

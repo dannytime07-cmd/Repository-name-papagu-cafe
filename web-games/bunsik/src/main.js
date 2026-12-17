@@ -1,0 +1,346 @@
+// Tteokbokki Tycoon - core loop.
+//
+// Fixed timestep so the simulation runs identically at 60, 144 or 165 Hz.
+// The world is a fixed 1280x720 and is letterboxed into whatever space the
+// portal iframe gives us.
+
+import { WORLD_W, WORLD_H, openTables } from './sim/layout.js';
+import { createKitchen, updateKitchen, tryPickup, tryDeposit } from './sim/kitchen.js';
+import { createWallet } from './sim/economy.js';
+import {
+  spawnInto, updateParty, tryServe,
+  needsOrderTaken, needsCollecting, tryTakeOrder, tryCollect,
+} from './sim/customer.js';
+import { createHelpers, updateHelpers } from './sim/helper.js';
+import { CUSTOMER_TYPES } from './data/customers.js';
+import { MENU } from './data/menu.js';
+import { makeLook, drawCharacter, drawRobot } from './render/character.js';
+import { drawFloor, drawKitchen, drawStools, drawTableTop } from './render/shop.js';
+import { drawMember, drawPartyOverlay, drawPatronLink } from './render/party.js';
+import { text, fillRound, circle, clamp, meter } from './render/draw.js';
+import { initInput, readMove, input, consumePress } from './input.js';
+import {
+  createDay, updateDay, startNextDay, snapshotWallet, noteArrival,
+  spawnIntervalFor, DAY_LENGTH,
+} from './sim/day.js';
+import {
+  drawSettlement, drawClosingBanner, hitNextButton, hitUpgrade,
+} from './render/settlement.js';
+import { createProgress, derive, offers, buy } from './sim/progress.js';
+
+const STEP = 1 / 60;
+const MAX_FRAME = 0.25;
+
+const canvas = document.getElementById('game');
+const ctx = canvas.getContext('2d', { alpha: false });
+
+const view = { scale: 1, ox: 0, oy: 0, dpr: 1 };
+
+function resize() {
+  const vw = window.innerWidth;
+  const vh = window.innerHeight;
+  view.dpr = Math.min(window.devicePixelRatio || 1, 2);
+  view.scale = Math.min(vw / WORLD_W, vh / WORLD_H);
+  view.ox = (vw - WORLD_W * view.scale) / 2;
+  view.oy = (vh - WORLD_H * view.scale) / 2;
+  canvas.width = Math.round(vw * view.dpr);
+  canvas.height = Math.round(vh * view.dpr);
+  canvas.style.width = `${vw}px`;
+  canvas.style.height = `${vh}px`;
+}
+
+function toWorld(clientX, clientY) {
+  const r = canvas.getBoundingClientRect();
+  return {
+    x: (clientX - r.left - view.ox) / view.scale,
+    y: (clientY - r.top - view.oy) / view.scale,
+  };
+}
+
+const game = {
+  player: {
+    x: 500, y: 350, facing: 1, walkT: 0, moving: false,
+    carry: null, look: makeLook(0, { shirt: '#e4572e', hairStyle: 'short' }),
+  },
+  kitchen: createKitchen(),
+  wallet: createWallet(),
+  parties: [],
+  occupancy: new Set(),
+  day: createDay(),
+  progress: createProgress(),
+  derived: null,
+  offers: [],
+  helpers: [],
+  world: null,
+  spawnTimer: 2,
+  pending: [],
+  actionCooldown: 0,
+  elapsed: 0,
+};
+
+function nearestParty(x, y, radius) {
+  let best = null;
+  let bestD = radius;
+  for (const p of game.parties) {
+    if (p.gone) continue;
+    for (const m of p.members) {
+      const d = Math.hypot(p.x + m.ox - x, p.y + m.oy - y);
+      if (d < bestD) { bestD = d; best = p; }
+    }
+  }
+  return best;
+}
+
+function updatePlayer(dt) {
+  const pl = game.player;
+  const dir = readMove(pl.x, pl.y);
+  pl.moving = dir.x !== 0 || dir.y !== 0;
+  if (pl.moving) {
+    pl.x += dir.x * game.derived.playerSpeed * dt;
+    pl.y += dir.y * game.derived.playerSpeed * dt;
+    if (dir.x < -0.1) pl.facing = -1;
+    if (dir.x > 0.1) pl.facing = 1;
+    pl.walkT += dt;
+  }
+  pl.x = clamp(pl.x, 40, WORLD_W - 40);
+  pl.y = clamp(pl.y, 215, WORLD_H - 30);
+
+  game.actionCooldown = Math.max(0, game.actionCooldown - dt);
+  if (game.actionCooldown > 0) return;
+
+  // Taking an order and taking the money are things only a person can do.
+  const near = nearestParty(pl.x, pl.y, 76);
+  if (near) {
+    if (needsOrderTaken(near) && tryTakeOrder(near)) {
+      game.actionCooldown = 0.26;
+      return;
+    }
+    if (!pl.carry && needsCollecting(near) && tryCollect(near, game.world)) {
+      game.actionCooldown = 0.26;
+      return;
+    }
+  }
+
+  if (!pl.carry) {
+    const got = tryPickup(game.kitchen, pl.x, pl.y, game.derived);
+    if (got) {
+      pl.carry = got.kind === 'dish'
+        ? { kind: 'dish', dishId: got.dishId, dish: MENU[got.dishId] }
+        : got;
+      game.actionCooldown = 0.28;
+    }
+    return;
+  }
+
+  if (pl.carry.kind === 'ingredient') {
+    if (tryDeposit(game.kitchen, pl.carry, pl.x, pl.y, game.derived)) {
+      pl.carry = null;
+      game.actionCooldown = 0.28;
+    }
+    return;
+  }
+
+  if (pl.carry.kind === 'dish') {
+    const target = nearestParty(pl.x, pl.y, 72);
+    if (target && tryServe(target, pl.carry.dishId)) {
+      pl.carry = null;
+      game.actionCooldown = 0.28;
+    }
+  }
+}
+
+function updateSpawns(dt) {
+  if (game.day.phase !== 'service') return;
+  const every = spawnIntervalFor(game.day);
+  game.spawnTimer -= dt;
+
+  if (game.pending.length && game.spawnTimer < every - 1.1) {
+    const type = game.pending.shift();
+    const res = spawnInto(game.parties, game.occupancy, Math.random, type, game.derived);
+    if (res) noteArrival(game.day, res.party.type.id);
+  }
+  if (game.spawnTimer > 0) return;
+  game.spawnTimer = every;
+
+  const res = spawnInto(game.parties, game.occupancy, Math.random, null, game.derived);
+  if (!res) return;                       // shop is full: nobody comes in
+  noteArrival(game.day, res.party.type.id);
+  if (res.companion) game.pending.push(res.companion);
+}
+
+function update(dt) {
+  game.elapsed += dt;
+  const world = game.world;
+
+  if (game.day.phase === 'settlement') {
+    const press = consumePress();
+    if (!press) return;
+
+    if (!press.confirm) {
+      const bought = hitUpgrade(press.x, press.y, game.offers);
+      if (bought) {
+        if (buy(game.progress, bought, game.wallet)) refreshShop();
+        return;
+      }
+    }
+    if (press.confirm || hitNextButton(press.x, press.y)) {
+      startNextDay(game.day, world);
+      game.player.carry = null;
+      game.spawnTimer = 1.4;
+      game.pending.length = 0;
+    }
+    return;
+  }
+  consumePress();   // presses in the shop are movement, not UI
+
+  updatePlayer(dt);
+  updateKitchen(game.kitchen, dt, game.derived);
+  updateSpawns(dt);
+  updateHelpers(game.helpers, dt, world, game.kitchen, game.derived);
+  for (const p of game.parties) updateParty(p, dt, world);
+  for (let i = game.parties.length - 1; i >= 0; i--) {
+    if (game.parties[i].gone) game.parties.splice(i, 1);
+  }
+  updateDay(game.day, dt, world);
+}
+
+// Recomputed whenever an upgrade lands, so the shop and the offer list on
+// screen never disagree with what was bought.
+function refreshShop() {
+  game.derived = derive(game.progress);
+  game.offers = offers(game.progress);
+  game.helpers = createHelpers(game.derived, game.helpers);
+  if (game.world) game.world.derived = game.derived;
+}
+
+function drawHud() {
+  fillRound(ctx, 18, 16, 232, 50, 12, 'rgba(24,18,14,.72)');
+  circle(ctx, 48, 41, 13, '#ffd166');
+  circle(ctx, 48, 41, 9, '#f2b749');
+  text(ctx, game.wallet.money.toLocaleString(), 70, 49, {
+    size: 26, color: '#fff', weight: 800,
+  });
+
+  fillRound(ctx, 262, 16, 196, 50, 12, 'rgba(24,18,14,.72)');
+  text(ctx, '♥', 286, 49, { size: 22, color: '#2dbd8a', align: 'center' });
+  text(ctx, String(game.wallet.served), 302, 48, { size: 22, color: '#fff', weight: 700 });
+  text(ctx, '!', 376, 49, { size: 22, color: '#ef476f', align: 'center' });
+  text(ctx, String(game.wallet.walkouts), 392, 48, { size: 22, color: '#fff', weight: 700 });
+
+  // day and remaining service time
+  const d = game.day;
+  fillRound(ctx, WORLD_W / 2 - 132, 16, 264, 50, 12, 'rgba(24,18,14,.72)');
+  text(ctx, `DAY ${d.number}`, WORLD_W / 2 - 112, 48, { size: 20, color: '#fff', weight: 800 });
+  const barX = WORLD_W / 2 - 18;
+  const t01 = d.phase === 'service' ? d.clock / DAY_LENGTH : 0;
+  meter(ctx, barX, 34, 128, 12, t01,
+    d.phase === 'service' ? '#ffd166' : '#ef476f');
+
+  if (!input.anyInputSeen && game.elapsed < 14) {
+    const a = 0.55 + Math.sin(game.elapsed * 3) * 0.2;
+    ctx.save();
+    ctx.globalAlpha = a;
+    text(ctx, 'Hold anywhere to move', WORLD_W / 2, WORLD_H - 34, {
+      size: 24, color: '#fff', stroke: 'rgba(0,0,0,.6)', align: 'center', weight: 700,
+    });
+    ctx.restore();
+  }
+}
+
+function render() {
+  ctx.setTransform(view.dpr, 0, 0, view.dpr, 0, 0);
+  ctx.fillStyle = '#0e0b0a';
+  ctx.fillRect(0, 0, canvas.width / view.dpr, canvas.height / view.dpr);
+  ctx.save();
+  ctx.translate(view.ox, view.oy);
+  ctx.scale(view.scale, view.scale);
+  ctx.beginPath();
+  ctx.rect(0, 0, WORLD_W, WORLD_H);
+  ctx.clip();
+
+  drawFloor(ctx);
+  drawKitchen(ctx, game.kitchen, game.derived);
+  drawStools(ctx, game.derived);
+
+  // Show who is quietly covering whose bill.
+  for (const payer of game.parties) {
+    const pays = payer.type.relations?.paysFor;
+    if (!pays || payer.gone) continue;
+    for (const other of game.parties) {
+      if (other !== payer && !other.gone && pays.includes(other.type.id)) {
+        drawPatronLink(ctx, payer, other);
+      }
+    }
+  }
+
+  const pl = game.player;
+  const drawables = [
+    ...openTables(game.derived.tableCount).map((t) => ({ y: t.y, table: t })),
+    { y: pl.y, player: true },
+  ];
+  // Each person sorts on their own feet, not on the party's anchor.
+  for (const p of game.parties) {
+    if (p.gone) continue;
+    for (const m of p.members) drawables.push({ y: p.y + m.oy, p, member: m });
+  }
+  for (const h of game.helpers) drawables.push({ y: h.y, helper: h });
+  drawables.sort((a, b) => a.y - b.y);
+  for (const d of drawables) {
+    if (d.table) {
+      drawTableTop(ctx, d.table);
+    } else if (d.helper) {
+      if (d.helper.kind === 'robot') {
+        drawRobot(ctx, d.helper);
+      } else {
+        drawCharacter(ctx, {
+          x: d.helper.x, y: d.helper.y, look: d.helper.look, facing: d.helper.facing,
+          walkT: d.helper.walkT, moving: d.helper.moving, carry: d.helper.carry, apron: true,
+        });
+      }
+    } else if (d.player) {
+      drawCharacter(ctx, {
+        x: pl.x, y: pl.y, look: pl.look, facing: pl.facing,
+        walkT: pl.walkT, moving: pl.moving, carry: pl.carry, apron: true,
+      });
+    } else {
+      drawMember(ctx, d.p, d.member);
+    }
+  }
+  // Bubbles and floating money always sit above the furniture.
+  for (const p of game.parties) drawPartyOverlay(ctx, p);
+
+  drawHud();
+  if (game.day.phase === 'closing') drawClosingBanner(ctx, game.day.closing);
+  if (game.day.phase === 'settlement') {
+    drawSettlement(ctx, game.day.record, game.offers, game.wallet, game.elapsed);
+  }
+  ctx.restore();
+}
+
+let last = performance.now();
+let acc = 0;
+
+function frame(now) {
+  let dt = (now - last) / 1000;
+  last = now;
+  if (dt > MAX_FRAME) dt = MAX_FRAME;
+  acc += dt;
+  while (acc >= STEP) {
+    update(STEP);
+    acc -= STEP;
+  }
+  render();
+  requestAnimationFrame(frame);
+}
+
+window.addEventListener('resize', resize);
+window.addEventListener('orientationchange', resize);
+game.world = {
+  parties: game.parties, wallet: game.wallet,
+  occupancy: game.occupancy, derived: null,
+};
+refreshShop();
+snapshotWallet(game.day, game.wallet);
+resize();
+initInput(canvas, toWorld);
+requestAnimationFrame(frame);

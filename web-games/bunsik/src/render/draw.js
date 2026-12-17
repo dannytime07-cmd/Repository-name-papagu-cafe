@@ -1,0 +1,93 @@
+// Canvas drawing primitives. No image assets: everything is drawn from shapes.
+
+export function roundRect(ctx, x, y, w, h, r) {
+  const rad = Math.min(r, w / 2, h / 2);
+  ctx.beginPath();
+  ctx.moveTo(x + rad, y);
+  ctx.arcTo(x + w, y, x + w, y + h, rad);
+  ctx.arcTo(x + w, y + h, x, y + h, rad);
+  ctx.arcTo(x, y + h, x, y, rad);
+  ctx.arcTo(x, y, x + w, y, rad);
+  ctx.closePath();
+}
+
+export function fillRound(ctx, x, y, w, h, r, color) {
+  ctx.fillStyle = color;
+  roundRect(ctx, x, y, w, h, r);
+  ctx.fill();
+}
+
+export function circle(ctx, x, y, r, color) {
+  ctx.fillStyle = color;
+  ctx.beginPath();
+  ctx.arc(x, y, r, 0, Math.PI * 2);
+  ctx.fill();
+}
+
+export function groundShadow(ctx, x, y, rx, ry, alpha = 0.22) {
+  ctx.save();
+  ctx.fillStyle = `rgba(0,0,0,${alpha})`;
+  ctx.beginPath();
+  ctx.ellipse(x, y, rx, ry, 0, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.restore();
+}
+
+export function text(ctx, str, x, y, opt = {}) {
+  const {
+    size = 18, color = '#fff', align = 'left', baseline = 'alphabetic',
+    weight = 600, stroke = null, strokeWidth = 4,
+  } = opt;
+  ctx.font = `${weight} ${size}px 'Segoe UI', 'Apple SD Gothic Neo', sans-serif`;
+  ctx.textAlign = align;
+  ctx.textBaseline = baseline;
+  if (stroke) {
+    ctx.lineWidth = strokeWidth;
+    ctx.lineJoin = 'round';
+    ctx.strokeStyle = stroke;
+    ctx.strokeText(str, x, y);
+  }
+  ctx.fillStyle = color;
+  ctx.fillText(str, x, y);
+}
+
+// Speech bubble with a tail pointing down at (x, y).
+export function bubble(ctx, x, y, w, h, bg = '#fffaf2') {
+  const bx = x - w / 2;
+  const by = y - h - 14;
+  ctx.save();
+  ctx.shadowColor = 'rgba(0,0,0,.25)';
+  ctx.shadowBlur = 10;
+  ctx.shadowOffsetY = 3;
+  fillRound(ctx, bx, by, w, h, 12, bg);
+  ctx.restore();
+  ctx.fillStyle = bg;
+  ctx.beginPath();
+  ctx.moveTo(x - 8, by + h - 1);
+  ctx.lineTo(x + 8, by + h - 1);
+  ctx.lineTo(x, by + h + 13);
+  ctx.closePath();
+  ctx.fill();
+  return { x: bx, y: by, w, h };
+}
+
+// Horizontal meter. Shown as a bar only: no numbers on screen.
+export function meter(ctx, x, y, w, h, t, color, bg = 'rgba(0,0,0,.28)') {
+  fillRound(ctx, x, y, w, h, h / 2, bg);
+  const fw = Math.max(0, Math.min(1, t)) * w;
+  if (fw > 1) fillRound(ctx, x, y, fw, h, h / 2, color);
+}
+
+export function lerp(a, b, t) { return a + (b - a) * t; }
+export function clamp(v, lo, hi) { return v < lo ? lo : v > hi ? hi : v; }
+
+// Deterministic 0..1 hash so a seeded character always looks the same.
+export function hash01(seed, salt = 0) {
+  let h = Math.imul(seed ^ 0x9e3779b9, 0x85ebca6b) ^ Math.imul(salt + 1, 0xc2b2ae35);
+  h ^= h >>> 15;
+  h = Math.imul(h, 0x2545f491);
+  h ^= h >>> 13;
+  return (h >>> 0) / 4294967296;
+}
+
+export function pick(arr, seed, salt) { return arr[Math.floor(hash01(seed, salt) * arr.length) % arr.length]; }

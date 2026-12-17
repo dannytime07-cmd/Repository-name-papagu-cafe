@@ -1,0 +1,491 @@
+// Headless checks for the shop simulation. No canvas, no browser.
+//   node test/loop-test.mjs
+//
+// Covers the service loop, the relationships between customers, the business
+// day, and the operating choices (staff, robots, kiosks) that decide how a day
+// actually plays and what it costs.
+
+import { createKitchen, updateKitchen, tryDeposit, tryPickup, FULL_SHOP } from '../src/sim/kitchen.js';
+import { createWallet, satisfactionOf, dailyCostOf } from '../src/sim/economy.js';
+import {
+  spawnInto, updateParty, tryServe, tryTakeOrder, tryCollect,
+  needsOrderTaken, needsCollecting, kioskTimeFor,
+} from '../src/sim/customer.js';
+import { CUSTOMER_TYPES, canServe } from '../src/data/customers.js';
+import { MENU } from '../src/data/menu.js';
+import {
+  createDay, updateDay, startNextDay, snapshotWallet, noteArrival,
+  spawnIntervalFor, DAY_LENGTH, CLOSING_GRACE,
+} from '../src/sim/day.js';
+import { hitNextButton, NEXT_BUTTON, hitUpgrade, upgradeRowRect } from '../src/render/settlement.js';
+import { createProgress, derive, offers, buy, priceOf } from '../src/sim/progress.js';
+import { createHelpers, updateHelpers } from '../src/sim/helper.js';
+import { UPGRADE_IDS } from '../src/data/upgrades.js';
+import { ORDER_MODES, PAY_MODES, STAFF, ROBOT } from '../src/data/operations.js';
+
+const STEP = 1 / 60;
+let failures = 0;
+function check(name, cond, extra = '') {
+  console.log(`${cond ? 'PASS' : 'FAIL'}  ${name}${extra ? '  ' + extra : ''}`);
+  if (!cond) failures++;
+}
+
+function makeWorld(d = FULL_SHOP) {
+  const w = {
+    kitchen: createKitchen(), wallet: createWallet(),
+    parties: [], occupancy: new Set(), helpers: [],
+  };
+  w.world = {
+    parties: w.parties, wallet: w.wallet, occupancy: w.occupancy, derived: d,
+  };
+  w.d = d;
+  return w;
+}
+
+function tick(w, seconds) {
+  for (let i = 0; i < Math.round(seconds / STEP); i++) {
+    updateKitchen(w.kitchen, STEP, w.d);
+    updateHelpers(w.helpers, STEP, w.world, w.kitchen, w.d);
+    for (const p of w.parties) updateParty(p, STEP, w.world);
+  }
+}
+
+// Cook one dish and hand it over, standing right next to each station.
+function cookAndServe(w, party, dishId) {
+  const dish = MENU[dishId];
+  const st = w.kitchen.stations.find((s) => s.dish === dishId);
+  const bin = w.kitchen.bins.find((b) => b.dish === dishId);
+  const carry = tryPickup(w.kitchen, bin.x, bin.y, w.d);
+  if (!carry) return 'no ingredient';
+  if (!tryDeposit(w.kitchen, carry, st.x, st.y, w.d)) return 'station refused';
+  tick(w, dish.cookTime * w.d.cookMult + 0.2);
+  const plate = tryPickup(w.kitchen, st.x, st.y, w.d);
+  if (!plate || plate.kind !== 'dish') return 'nothing cooked';
+  return tryServe(party, plate.dishId) ? 'served' : 'rejected';
+}
+
+// Walk a party all the way through the shop, doing by hand whatever the
+// current operating mode asks a person to do.
+function fullService(w, p) {
+  tick(w, 10);
+  if (needsOrderTaken(p)) tryTakeOrder(p);
+  for (const dish of [...p.ordered]) cookAndServe(w, p, dish);
+  tick(w, p.type.eatTime + 0.5);
+  if (needsCollecting(p)) tryCollect(p, w.world);
+  return p;
+}
+
+// --- 1. one soldier, full loop -------------------------------------------
+{
+  const w = makeWorld();
+  const res = spawnInto(w.parties, w.occupancy, Math.random, CUSTOMER_TYPES.soldier, w.d);
+  const p = res.party;
+  check('soldier takes a seat', p.seatKeys.length === 1);
+  check('soldier orders two dishes', p.ordered.length === 2, `got ${p.ordered.length}`);
+  tick(w, 10);
+  check('waits for someone to take the order', p.state === 'awaiting_order', p.state);
+  check('nothing can be served before the order is taken',
+    tryServe(p, p.ordered[0]) === false);
+
+  tryTakeOrder(p);
+  check('order taken, now waiting for food', p.state === 'waiting', p.state);
+  const r1 = cookAndServe(w, p, p.ordered[0]);
+  const r2 = cookAndServe(w, p, p.ordered[1]);
+  check('both dishes accepted', r1 === 'served' && r2 === 'served', `${r1}/${r2}`);
+  check('starts eating once the order is complete', p.state === 'eating', p.state);
+
+  tick(w, p.type.eatTime + 0.5);
+  check('holds the table until the money is taken', p.state === 'billing', p.state);
+  check('nothing is in the till yet', w.wallet.money === 0);
+  tryCollect(p, w.world);
+  check('bill is settled', w.wallet.money > 0, `money=${w.wallet.money}`);
+  check('seat is released', w.occupancy.size === 0);
+  tick(w, 12);
+  check('party leaves the shop', p.gone === true);
+}
+
+// --- 2. benefactor covers the soldier's bill ------------------------------
+{
+  const plain = makeWorld();
+  const s1 = spawnInto(plain.parties, plain.occupancy, Math.random, CUSTOMER_TYPES.soldier, plain.d).party;
+  fullService(plain, s1);
+  const alone = s1.payout.amount;
+
+  const w = makeWorld();
+  const res = spawnInto(w.parties, w.occupancy, Math.random, CUSTOMER_TYPES.benefactor, w.d);
+  check('benefactor arrives with a soldier', res.companion?.id === 'soldier', String(res.companion?.id));
+  const sol = spawnInto(w.parties, w.occupancy, Math.random, CUSTOMER_TYPES.soldier, w.d).party;
+  fullService(w, sol);
+  check('soldier bill is covered by the benefactor',
+    sol.payout.patron?.type.id === 'benefactor', String(sol.payout.patron?.type.id));
+  check('covered bill pays more than an uncovered one',
+    sol.payout.amount > alone, `covered=${sol.payout.amount} alone=${alone}`);
+  check('wallet counts the covered bill', w.wallet.covered === 1);
+}
+
+// --- 3. the room affects how long people will wait ------------------------
+{
+  const run = (extra) => {
+    const w = makeWorld();
+    const a = spawnInto(w.parties, w.occupancy, Math.random, CUSTOMER_TYPES.office_worker, w.d).party;
+    if (extra) spawnInto(w.parties, w.occupancy, Math.random, extra, w.d);
+    tick(w, 12);
+    return a.patience;
+  };
+  const alone = run(null);
+  const sour = run(CUSTOMER_TYPES.complainer);
+  const kind = run(CUSTOMER_TYPES.grandma);
+  check('a complainer shortens everyone else\'s patience', sour < alone - 0.5,
+    `alone=${alone.toFixed(2)} sour=${sour.toFixed(2)}`);
+  check('a calm customer slows it down again', kind > alone + 0.5,
+    `alone=${alone.toFixed(2)} kind=${kind.toFixed(2)}`);
+}
+
+// --- 4. nobody is served, so they walk out ---------------------------------
+{
+  const w = makeWorld();
+  spawnInto(w.parties, w.occupancy, Math.random, CUSTOMER_TYPES.complainer, w.d);
+  tick(w, 40);
+  check('unserved customer walks out', w.wallet.walkouts === 1, `walkouts=${w.wallet.walkouts}`);
+  check('walkout frees the seat', w.occupancy.size === 0);
+  check('walkout pays nothing', w.wallet.money === 0);
+}
+
+// --- 5. groups ------------------------------------------------------------
+{
+  const w = makeWorld();
+  const p = spawnInto(w.parties, w.occupancy, Math.random, CUSTOMER_TYPES.school_group, w.d).party;
+  check('group of three takes three seats', p.seatKeys.length === 3, `${p.seatKeys.length}`);
+  check('group draws three people', p.members.length === 3);
+  const couple = spawnInto(w.parties, w.occupancy, Math.random, CUSTOMER_TYPES.couple, w.d).party;
+  check('couple sits together at one table',
+    new Set(couple.seatKeys.map((k) => k.split(':')[0])).size === 1);
+  check('the two of them do not look identical',
+    couple.members[0].look.shirt !== couple.members[1].look.shirt);
+}
+
+// --- 6. a full shop turns people away --------------------------------------
+{
+  const w = makeWorld();
+  let refused = 0;
+  for (let i = 0; i < 20; i++) {
+    if (spawnInto(w.parties, w.occupancy, Math.random, CUSTOMER_TYPES.office_worker, w.d) === null) refused++;
+  }
+  check('a full shop stops letting people in', refused > 0, `refused=${refused}`);
+  check('never more seats taken than exist', w.occupancy.size <= 12, `${w.occupancy.size}`);
+}
+
+// --- 7. the business day runs and settles ---------------------------------
+{
+  const w = makeWorld();
+  const day = createDay();
+  snapshotWallet(day, w.wallet);
+  const tickDay = (secs) => {
+    for (let i = 0; i < Math.round(secs / STEP); i++) {
+      for (const p of w.parties) updateParty(p, STEP, w.world);
+      updateDay(day, STEP, w.world);
+    }
+  };
+  tickDay(DAY_LENGTH - 1);
+  check('still serving before closing time', day.phase === 'service', day.phase);
+  tickDay(2);
+  check('day settles once service time is up', day.phase === 'settlement', day.phase);
+  check('an empty day takes nothing', day.record.revenue === 0, String(day.record.revenue));
+  check('an empty day with no staff costs nothing', day.record.wages === 0);
+
+  startNextDay(day, w.world);
+  check('next day opens', day.phase === 'service' && day.number === 2, `${day.phase}/${day.number}`);
+  check('yesterday\'s record is cleared', day.record === null);
+}
+
+// --- 8. takings and faces are counted per day ------------------------------
+{
+  const w = makeWorld();
+  const day = createDay();
+  snapshotWallet(day, w.wallet);
+  const p = spawnInto(w.parties, w.occupancy, Math.random, CUSTOMER_TYPES.soldier, w.d).party;
+  noteArrival(day, p.type.id);
+  fullService(w, p);
+  const takings = w.wallet.money;
+
+  for (let i = 0; i < Math.round((DAY_LENGTH + CLOSING_GRACE + 2) / STEP); i++) {
+    for (const q of w.parties) updateParty(q, STEP, w.world);
+    updateDay(day, STEP, w.world);
+  }
+  check('day records the takings', day.record.revenue === takings,
+    `record=${day.record.revenue} wallet=${takings}`);
+  check('day records who came in', day.record.met.soldier === 1, JSON.stringify(day.record.met));
+  check('closing clears the shop', w.parties.length === 0 && w.occupancy.size === 0);
+}
+
+// --- 9. closing time shows people out --------------------------------------
+{
+  const w = makeWorld();
+  const day = createDay();
+  snapshotWallet(day, w.wallet);
+  spawnInto(w.parties, w.occupancy, Math.random, CUSTOMER_TYPES.grandma, w.d);
+  for (let i = 0; i < Math.round((DAY_LENGTH + CLOSING_GRACE + 2) / STEP); i++) {
+    for (const q of w.parties) updateParty(q, STEP, w.world);
+    updateDay(day, STEP, w.world);
+  }
+  check('a lingering customer does not block the close', day.phase === 'settlement', day.phase);
+  check('their seat is freed', w.occupancy.size === 0, String(w.occupancy.size));
+}
+
+// --- 10. the shop gets busier, but not infinitely --------------------------
+{
+  const day = createDay();
+  const first = spawnIntervalFor(day);
+  day.number = 40;
+  check('later days are busier', spawnIntervalFor(day) < first);
+  check('spawn interval has a floor', spawnIntervalFor(day) >= 2.4);
+}
+
+// --- 11. settlement hit tests ----------------------------------------------
+{
+  const list = offers(createProgress());
+  check('next-day button accepts its own centre',
+    hitNextButton(NEXT_BUTTON.x + NEXT_BUTTON.w / 2, NEXT_BUTTON.y + NEXT_BUTTON.h / 2));
+  check('next-day button rejects the shop floor', !hitNextButton(40, 40));
+  const r = upgradeRowRect(1);
+  check('clicking a row picks that upgrade', hitUpgrade(r.x + 10, r.y + 10, list) === list[1].id);
+  check('clicking away from the rows picks nothing', hitUpgrade(20, 20, list) === null);
+}
+
+// --- 12. the shop starts small and by hand ---------------------------------
+{
+  const d = derive(createProgress());
+  check('starts with tteokbokki only', d.dishes.has('tteokbokki') && !d.dishes.has('kimbap'));
+  check('starts with two tables', d.tableCount === 2, String(d.tableCount));
+  check('takeaway starts shut', d.takeaway === false);
+  check('starts taking orders in person', d.orderMode.id === 'inperson');
+  check('starts taking payment in person', d.payMode.id === 'inperson');
+  check('starts with nobody on the payroll', d.staff === 0 && d.robots === 0);
+  check('costs nothing to open on day one', d.dailyCost === 0);
+  check('kimbap-only customers stay away at first',
+    !canServe(CUSTOMER_TYPES.exam_student, d) && !canServe(CUSTOMER_TYPES.benefactor, d));
+  check('riders stay away until the window opens', !canServe(CUSTOMER_TYPES.delivery_rider, d));
+}
+
+// --- 13. buying changes the shop -------------------------------------------
+{
+  const pr = createProgress();
+  const wallet = createWallet();
+  wallet.money = 300000;
+  const price = priceOf(pr, 'kimbap');
+  check('buying deducts the price', buy(pr, 'kimbap', wallet) && wallet.money === 300000 - price);
+  check('kimbap is now on the menu', derive(pr).dishes.has('kimbap'));
+  check('new faces can now be served', canServe(CUSTOMER_TYPES.exam_student, derive(pr)));
+  buy(pr, 'tables', wallet);
+  check('a table was opened', derive(pr).tableCount === 3);
+  buy(pr, 'takeaway', wallet);
+  check('riders start showing up', canServe(CUSTOMER_TYPES.delivery_rider, derive(pr)));
+  check('a broke shop cannot buy', buy(createProgress(), 'kimbap', createWallet()) === false);
+}
+
+// --- 14. equipment tops out ------------------------------------------------
+{
+  const pr = createProgress();
+  const wallet = createWallet();
+  wallet.money = 10 ** 7;
+  for (let round = 0; round < 10; round++) for (const id of UPGRADE_IDS) buy(pr, id, wallet);
+  const d = derive(pr);
+  check('a fully kitted shop has four tables', d.tableCount === 4, String(d.tableCount));
+  check('a fully kitted shop cooks faster', d.cookMult < 1, String(d.cookMult));
+  check('a maxed track cannot be bought again', buy(pr, 'kimbap', wallet) === false);
+}
+
+// --- 15. hiring costs money every day --------------------------------------
+{
+  const pr = createProgress();
+  const wallet = createWallet();
+  wallet.money = 300000;
+  check('hiring deducts the one-off cost',
+    buy(pr, 'staff', wallet) && wallet.money === 300000 - STAFF.hireCost);
+  check('a part-timer adds a daily wage', dailyCostOf(derive(pr)) === STAFF.dailyWage);
+  buy(pr, 'robot', wallet);
+  check('a robot adds upkeep, not a wage',
+    dailyCostOf(derive(pr)) === STAFF.dailyWage + ROBOT.dailyUpkeep);
+  check('letting someone go costs nothing', buy(pr, 'staff_fire', wallet));
+  check('the wage stops tomorrow', dailyCostOf(derive(pr)) === ROBOT.dailyUpkeep);
+  check('cannot let go of nobody', buy(pr, 'staff_fire', wallet) === false);
+
+  // An empty day still has to pay for itself.
+  const w = makeWorld(derive(pr));
+  const day = createDay();
+  snapshotWallet(day, w.wallet);
+  for (let i = 0; i < Math.round((DAY_LENGTH + CLOSING_GRACE + 2) / STEP); i++) {
+    updateDay(day, STEP, w.world);
+  }
+  check('a quiet day still costs money', day.record.wages === ROBOT.dailyUpkeep,
+    String(day.record.wages));
+  check('and shows up as a loss', day.record.net < 0, String(day.record.net));
+}
+
+// --- 16. an order kiosk changes who struggles ------------------------------
+{
+  check('a grandmother takes far longer at a screen',
+    kioskTimeFor(CUSTOMER_TYPES.grandma) > kioskTimeFor(CUSTOMER_TYPES.exam_student) * 2,
+    `${kioskTimeFor(CUSTOMER_TYPES.grandma).toFixed(1)}s vs ${kioskTimeFor(CUSTOMER_TYPES.exam_student).toFixed(1)}s`);
+  check('a tourist struggles too', kioskTimeFor(CUSTOMER_TYPES.tourist) > kioskTimeFor(CUSTOMER_TYPES.office_worker));
+
+  const pr = createProgress();
+  const wallet = createWallet();
+  wallet.money = 300000;
+  buy(pr, 'order_kiosk', wallet);
+  const d = derive(pr);
+  check('the kiosk is installed', d.orderMode.id === 'kiosk');
+
+  const w = makeWorld(d);
+  const p = spawnInto(w.parties, w.occupancy, Math.random, CUSTOMER_TYPES.grandma, w.d).party;
+  check('they head for the screen first', p.state === 'to_kiosk', p.state);
+  tick(w, 14);
+  check('no order needs taking by hand', needsOrderTaken(p) === false);
+  tick(w, 20);
+  check('they end up seated and waiting for food', p.state === 'waiting', p.state);
+
+  // Compare each type against itself: how much more patience the screen costs
+  // them than being served by a person. Types have different patience to begin
+  // with, so only the difference between the two modes is meaningful.
+  const untilReady = (mode, type) => {
+    const ww = makeWorld(mode);
+    const q = spawnInto(ww.parties, ww.occupancy, Math.random, type, ww.d).party;
+    for (let i = 0; i < 60 / STEP; i++) {
+      updateParty(q, STEP, ww.world);
+      if (needsOrderTaken(q)) tryTakeOrder(q);   // a person is right there
+      if (q.state === 'waiting') break;
+    }
+    return q.patience / q.type.patience;
+  };
+  const screenCost = (type) => untilReady(FULL_SHOP, type) - untilReady(d, type);
+  const granny = screenCost(CUSTOMER_TYPES.grandma);
+  const student = screenCost(CUSTOMER_TYPES.exam_student);
+  check('the screen costs a grandmother more than a student', granny > student,
+    `grandmother -${(granny * 100).toFixed(1)}%  student -${(student * 100).toFixed(1)}%`);
+  check('a screen barely slows a student down', student < 0.1,
+    `${(student * 100).toFixed(1)}%`);
+}
+
+// --- 17. a payment kiosk frees the table but costs the tips -----------------
+{
+  const pr = createProgress();
+  const wallet = createWallet();
+  wallet.money = 300000;
+  buy(pr, 'pay_kiosk', wallet);
+  const d = derive(pr);
+  check('people pay on the way out now', d.payMode.needsVisit === false);
+  check('almost nobody tips a machine', d.payMode.tipMult < PAY_MODES.inperson.tipMult);
+
+  const w = makeWorld(d);
+  const p = spawnInto(w.parties, w.occupancy, Math.random, CUSTOMER_TYPES.office_worker, w.d).party;
+  tick(w, 10);
+  tryTakeOrder(p);
+  for (const dish of [...p.ordered]) cookAndServe(w, p, dish);
+  tick(w, p.type.eatTime + 0.5);
+  check('no table is held for the bill', p.state === 'leaving', p.state);
+  check('the money is already in', w.wallet.money > 0, String(w.wallet.money));
+}
+
+// --- 18. nobody takes the money, so they leave without paying ---------------
+{
+  const w = makeWorld();
+  const p = spawnInto(w.parties, w.occupancy, Math.random, CUSTOMER_TYPES.office_worker, w.d).party;
+  tick(w, 10);
+  tryTakeOrder(p);
+  for (const dish of [...p.ordered]) cookAndServe(w, p, dish);
+  tick(w, p.type.eatTime + 0.5);
+  check('they wait with the money out', p.state === 'billing', p.state);
+  tick(w, PAY_MODES.inperson.unpaidAfter + 1);
+  check('eventually they give up and leave', w.wallet.unpaid === 1, String(w.wallet.unpaid));
+  check('and the till stays empty', w.wallet.money === 0);
+  check('but the table is free again', w.occupancy.size === 0);
+}
+
+// --- 19. a part-timer does the walking for you ------------------------------
+{
+  const pr = createProgress();
+  const wallet = createWallet();
+  wallet.money = 300000;
+  buy(pr, 'staff', wallet);
+  const d = derive(pr);
+
+  const w = makeWorld(d);
+  w.helpers = createHelpers(d);
+  check('one part-timer is on the floor', w.helpers.length === 1);
+
+  // A patient customer, so the test measures the part-timer and not the clock.
+  const p = spawnInto(w.parties, w.occupancy, Math.random, CUSTOMER_TYPES.grandma, w.d).party;
+  tick(w, 14);
+  check('the part-timer took the order without you', p.state === 'waiting', p.state);
+
+  // Cook, leave the plate on the pass, and let them run it over.
+  const dish = MENU[p.ordered[0]];
+  const st = w.kitchen.stations.find((s) => s.dish === p.ordered[0]);
+  const bin = w.kitchen.bins.find((b) => b.dish === p.ordered[0]);
+  tryDeposit(w.kitchen, tryPickup(w.kitchen, bin.x, bin.y, w.d), st.x, st.y, w.d);
+  tick(w, dish.cookTime + 10);
+  check('the part-timer served the food', p.servedCount >= 1, String(p.servedCount));
+  tick(w, p.type.eatTime + 14);
+  check('the part-timer took the money too', w.wallet.money > 0, String(w.wallet.money));
+  check('nobody left unpaid', w.wallet.unpaid === 0);
+}
+
+// --- 20. a robot carries food, and some people mind -------------------------
+{
+  const pr = createProgress();
+  const wallet = createWallet();
+  wallet.money = 300000;
+  buy(pr, 'robot', wallet);
+  const d = derive(pr);
+
+  const w = makeWorld(d);
+  w.helpers = createHelpers(d);
+  const p = spawnInto(w.parties, w.occupancy, Math.random, CUSTOMER_TYPES.grandma, w.d).party;
+  tick(w, 14);
+  check('a robot cannot take an order', p.state === 'awaiting_order', p.state);
+  tryTakeOrder(p);
+
+  const dish = MENU[p.ordered[0]];
+  const st = w.kitchen.stations.find((s) => s.dish === p.ordered[0]);
+  const bin = w.kitchen.bins.find((b) => b.dish === p.ordered[0]);
+  tryDeposit(w.kitchen, tryPickup(w.kitchen, bin.x, bin.y, w.d), st.x, st.y, w.d);
+  tick(w, dish.cookTime + 12);
+  check('the robot served the food', p.servedCount >= 1, String(p.servedCount));
+  check('and it is marked as machine-served', p.servedByRobot === true);
+
+  const byRobot = satisfactionOf(p, d);
+  p.servedByRobot = false;
+  const byHand = satisfactionOf(p, d);
+  check('a grandmother is happier when a person brings it',
+    byHand > byRobot, `hand=${byHand.toFixed(3)} robot=${byRobot.toFixed(3)}`);
+
+  const student = spawnInto(w.parties, w.occupancy, Math.random, CUSTOMER_TYPES.school_group, w.d).party;
+  student.patience = student.type.patience;
+  student.servedByRobot = true;
+  const kidRobot = satisfactionOf(student, d);
+  student.servedByRobot = false;
+  check('younger customers do not mind the robot',
+    kidRobot >= satisfactionOf(student, d), String(kidRobot));
+}
+
+// --- 21. locked menu and closed tables --------------------------------------
+{
+  const d = derive(createProgress());
+  const w = makeWorld(d);
+  const p = spawnInto(w.parties, w.occupancy, Math.random, CUSTOMER_TYPES.soldier, w.d).party;
+  check('orders stay on the open menu', p.ordered.every((id) => d.dishes.has(id)), p.ordered.join(','));
+  for (let i = 0; i < 12; i++) {
+    spawnInto(w.parties, w.occupancy, Math.random, CUSTOMER_TYPES.office_worker, w.d);
+  }
+  check('a two-table shop seats at most six', w.occupancy.size <= 6, String(w.occupancy.size));
+
+  const prep = w.kitchen.stations.find((s) => s.dish === 'kimbap');
+  const bin = w.kitchen.bins.find((b) => b.dish === 'kimbap');
+  check('a shut bin gives nothing', tryPickup(w.kitchen, bin.x, bin.y, d) === null);
+  prep.loaded = 1;
+  for (let i = 0; i < 600; i++) updateKitchen(w.kitchen, STEP, d);
+  check('a shut station cooks nothing', prep.output.length === 0, String(prep.output.length));
+}
+
+console.log(failures === 0 ? '\nALL PASS' : `\n${failures} FAILED`);
+process.exit(failures ? 1 : 0);

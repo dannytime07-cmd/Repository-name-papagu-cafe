@@ -1,0 +1,26 @@
+{
+  "version": "0.0.1",
+  "configurations": [
+    {
+      "name": "word-quest",
+      "runtimeExecutable": "npx",
+      "runtimeArgs": [
+        "serve",
+        "-p",
+        "3000",
+        "."
+      ],
+      "port": 3000
+    },
+    {
+      "name": "bunsik",
+      "runtimeExecutable": "python",
+      "runtimeArgs": [
+        "web-games/bunsik/dev-server.py",
+        "8777",
+        "web-games/bunsik"
+      ],
+      "port": 8777
+    }
+  ]
+}

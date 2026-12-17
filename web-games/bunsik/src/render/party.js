@@ -1,0 +1,125 @@
+// Draws the people and what they want.
+// Numbers are never shown to the player: only faces, colour and bars.
+
+import { drawCharacter, drawDish } from './character.js';
+import { bubble, meter, text, circle } from './draw.js';
+import { TEMPERS } from '../data/customers.js';
+import { MENU } from '../data/menu.js';
+
+// One person of a party. Called from the depth-sorted pass so furniture and
+// people overlap correctly.
+export function drawMember(ctx, p, m) {
+  if (p.gone) return;
+  const mx = p.x + m.ox;
+  const my = p.y + m.oy;
+  const ring = TEMPERS[p.type.temper].ring;
+
+  // Temper ring on the floor: who is easy and who is trouble, at a glance.
+  ctx.save();
+  ctx.globalAlpha = 0.5;
+  ctx.strokeStyle = ring;
+  ctx.lineWidth = 3;
+  ctx.beginPath();
+  ctx.ellipse(mx, my + 2, 19, 7, 0, 0, Math.PI * 2);
+  ctx.stroke();
+  ctx.restore();
+
+  drawCharacter(ctx, {
+    x: mx, y: my, look: m.look, facing: p.facing,
+    walkT: m.walkT, moving: p.moving, carry: null, apron: false,
+  });
+}
+
+// Bubbles, patience and payout. Drawn after everything else so furniture never
+// covers the one thing the player has to read.
+export function drawPartyOverlay(ctx, p) {
+  if (p.gone) return;
+  let topY = Infinity;
+  for (const m of p.members) topY = Math.min(topY, p.y + m.oy);
+  const hx = p.x;
+  const hy = topY - 76;
+
+  if (p.state === 'awaiting_order') {
+    bubble(ctx, hx, hy, 64, 46);
+    text(ctx, '...', hx, hy - 32, {
+      size: 26, color: '#8a8070', align: 'center', baseline: 'middle', weight: 800,
+    });
+    const t = p.patience / p.type.patience;
+    meter(ctx, hx - 26, hy - 4, 52, 6, t,
+      t > 0.5 ? '#2dbd8a' : t > 0.22 ? '#ffd166' : '#ef476f');
+  }
+
+  if (p.state === 'at_kiosk') {
+    const puzzled = (p.type.kioskTrouble || 0) > 0.3;
+    bubble(ctx, hx, hy, 64, 46, puzzled ? '#fff1d6' : '#fffaf2');
+    text(ctx, puzzled ? '?' : '\u2713', hx, hy - 31, {
+      size: 24, color: puzzled ? '#e08b00' : '#2dbd8a',
+      align: 'center', baseline: 'middle', weight: 800,
+    });
+  }
+
+  if (p.state === 'billing') {
+    bubble(ctx, hx, hy, 70, 48, '#fff6d9');
+    circle(ctx, hx, hy - 34, 11, '#ffd166');
+    circle(ctx, hx, hy - 34, 7.5, '#f2b749');
+    const t = p.billTimer / 22;
+    meter(ctx, hx - 28, hy - 6, 56, 6, Math.max(0, Math.min(1, t)), '#e08b00');
+  }
+
+  if (p.state === 'waiting') {
+    const left = p.ordered.slice(p.servedCount);
+    const w = 28 + left.length * 34;
+    bubble(ctx, hx, hy, w, 46);
+    left.forEach((id, i) => {
+      drawDish(ctx, hx - (left.length - 1) * 17 + i * 34, hy - 46 + 24, MENU[id], 0.95);
+    });
+    const t = p.patience / p.type.patience;
+    const col = t > 0.5 ? '#2dbd8a' : t > 0.22 ? '#ffd166' : '#ef476f';
+    meter(ctx, hx - w / 2 + 6, hy - 4, w - 12, 6, t, col);
+  }
+
+  if (p.state === 'eating') {
+    bubble(ctx, hx, hy, 52, 42);
+    text(ctx, '♥', hx, hy - 30, { size: 22, color: '#ef476f', align: 'center', baseline: 'middle' });
+  }
+
+  if (p.state === 'leaving' && p.angry) {
+    bubble(ctx, hx, hy, 52, 42, '#ffe3e6');
+    text(ctx, '!', hx, hy - 29, { size: 24, color: '#ef476f', align: 'center', baseline: 'middle' });
+  }
+
+  if (p.state === 'leaving' && p.angry && p.payout === null && p.servedCount > 0) {
+    bubble(ctx, hx, hy, 70, 42, '#ffe3e6');
+    text(ctx, 'left unpaid', hx, hy - 29, {
+      size: 13, color: '#c22a3f', align: 'center', baseline: 'middle', weight: 800,
+    });
+  }
+
+  if (p.flash > 0 && p.payout) {
+    const t = 1 - p.flash / 1.4;
+    ctx.save();
+    ctx.globalAlpha = Math.max(0, 1 - t * t);
+    text(ctx, `+${p.payout.amount.toLocaleString()}`, p.x, topY - 96 - t * 34, {
+      size: 22, color: '#ffd166', stroke: '#4a3418', align: 'center', weight: 800,
+    });
+    if (p.payout.patron) {
+      text(ctx, 'covered', p.x, topY - 72 - t * 34, {
+        size: 14, color: '#9be8c6', stroke: '#1e4536', align: 'center', weight: 700,
+      });
+    }
+    ctx.restore();
+  }
+}
+
+// A thin line from the person paying to the person being paid for.
+export function drawPatronLink(ctx, from, to) {
+  ctx.save();
+  ctx.setLineDash([5, 7]);
+  ctx.strokeStyle = 'rgba(45,189,138,.55)';
+  ctx.lineWidth = 2;
+  ctx.beginPath();
+  ctx.moveTo(from.x, from.y - 54);
+  ctx.lineTo(to.x, to.y - 54);
+  ctx.stroke();
+  ctx.restore();
+}
