@@ -1,0 +1,4 @@
+
+# API keys live outside the repo; this is a net in case one ever lands inside
+.openai-key
+*.key

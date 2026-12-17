@@ -486,3 +486,44 @@ no frames or boxes around the characters.
 ### 별로인 얼굴이 제일 어렵습니다
 
 기쁨과 화남은 ChatGPT가 잘 그립니다. **"별로"는 슬픈 얼굴이나 약하게 화난 얼굴로 흘러가기 쉽습니다.** 받으시면 그것부터 보세요 — 눈썹이 가운데로 모여 있으면 화난 얼굴이고, 입꼬리가 아래로 처져 있으면 슬픈 얼굴입니다. 둘 다 아니고 **무표정에 가깝되 살짝 시큰둥**해야 맞습니다. 아니면 그 한 장만 다시 돌리시면 됩니다.
+
+---
+
+## 그림을 직접 생성하기
+
+ChatGPT에 붙여넣고 받아오는 왕복 대신, OpenAI API로 직접 생성합니다.
+
+### 키 넣기 (한 번만)
+
+```powershell
+$k = Read-Host "OpenAI API key"; Set-Content -Path "$HOME\.openai-key" -Value $k -NoNewline -Encoding ascii; Remove-Variable k
+```
+
+`C:\Users\fnnews\.openai-key` 에 저장됩니다. **저장소 바깥이라 커밋될 수 없습니다.** 키는 화면에 찍히지도, 명령 기록에 남지도 않습니다.
+
+platform.openai.com 에서 결제수단을 등록해야 이미지 생성이 열립니다.
+
+### 쓰기
+
+```
+python tools/make-art.py new  prompts/bg-shop.txt assets/bg-shop.webp --size 1536x1024
+python tools/make-art.py edit prompts/bg-shop.txt assets/bg-shop.webp --from assets/bg-shop.webp assets/sheet-characters.webp
+```
+
+`edit` 는 기존 그림을 같이 보내서 **그림체를 유지**합니다. 새 배경은 이쪽을 씁니다.
+
+### 배경이 지켜야 하는 자리
+
+게임이 배경 위에 사람을 올려놓기 때문에, 이 위치들이 바뀌면 전부 어긋납니다. 비율은 이미지 가로/세로 기준입니다.
+
+| 무엇 | 어디 |
+|---|---|
+| 주방 카운터 앞면 | 위에서 43% |
+| 카운터 좌우 범위 | 17% ~ 89% |
+| 바 스툴 3개 (왼쪽 벽) | (11%, 55%) (9%, 70%) (7%, 84%) |
+| 입구 | (95%, 93%) |
+| 비어 있어야 할 바닥 | 위에서 30% ~ 96% |
+
+바닥에 테이블·의자·사람을 그리면 안 됩니다 — 게임이 자기 가구를 거기 올리고, 캐릭터가 그림 위를 통과해 걸어갑니다.
+
+받은 뒤에는 실제 좌표를 그림에서 다시 재서 `src/sim/layout.js` 를 맞춥니다. 눈대중으로 찍으면 의자 옆에 떠서 앉습니다.

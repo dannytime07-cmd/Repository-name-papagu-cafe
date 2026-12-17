@@ -1,0 +1,38 @@
+Two images are attached: the inside of a small Korean snack bar, and a sheet of
+the characters who work and eat in it.
+
+Draw the same room again, from the same straight-on viewpoint, in exactly the
+art style of the character sheet: flat vector cartoon, thick clean outlines,
+soft cel shading, no photographic texture.
+
+Change the feeling of the place. The attached room is a stainless-steel
+showroom with pale grey bathroom tiles, and it is cold and unwelcoming. Make it
+a warm, cheerful, well-loved neighbourhood bunsik shop — the kind somebody's
+family has run for twenty years and keeps spotless. Specifically:
+
+- The floor must not read as bathroom tile. Use warm honey-toned wood boards,
+  or a soft cream-and-terracotta checker, in inviting colours. It is most of
+  the picture, so it carries the mood.
+- Warm the whole palette: cream, butter yellow, soft terracotta, warm wood,
+  one or two fresh green plants. Keep it bright and clean, never dingy, never
+  grey, never neon.
+- Keep the back counter equipment, but soften it: warm wood counter fronts, a
+  tiled splashback in a cheerful colour, hand-written paper menu strips on the
+  wall above it.
+
+The layout must stay exactly where it is, because the game places people on it:
+
+- A long service counter across the back of the room. Its front edge must sit
+  43% of the way down the image, and it must run from 17% to 89% of the width.
+- A narrow bar counter against the LEFT wall with three single stools along it,
+  seats at roughly (11%, 55%), (9%, 70%) and (7%, 84%). The stools must be
+  low and ordinary, about the height of a dining chair, not tall bar stools.
+- A doorway to the street at the lower right, around (95%, 93%).
+- Everything between those is empty floor. Draw no tables, no chairs other
+  than the three at the bar, no people, and nothing standing on the floor
+  between 30% and 96% of the way down: the game puts its own furniture there
+  and anything drawn in that space will have characters walking through it.
+
+Wide landscape image. No text in any language except the paper menu strips on
+the back wall, which may be unreadable squiggles. No UI, no frames, no borders,
+no watermark, no grid.
