@@ -420,7 +420,8 @@ Row 3
 | 8 | `bg-shop.png` (기존 것을 덮어쓰기) |
 | 9 | `sheet-crew.png` |
 | 10 | `sheet-characters-happy.png` / `sheet-characters-meh.png` / `sheet-characters-cross.png` |
-| 11 | `bg-shop.png` (기존 것을 덮어쓰기) |
+| 11 | `bg-shop-wood.png` (받음 — 원목 가게) |
+| 12 | `bg-shop.png` (기존 것을 덮어쓰기 — 바석만 낮춤) |
 
 ---
 
@@ -555,3 +556,38 @@ no watermark, no grid.
 스툴은 **식탁 의자 높이의 낮고 평범한 의자**로 못박았습니다. 지금 것은 높은 바 스툴이라 앉은 모습이 어정쩡합니다.
 
 받으시면 `bg-shop.png` 로 `assets/` 에 넣어주세요. 넣은 뒤에는 제가 **그림에서 실제 좌표를 다시 재서** `src/sim/layout.js` 를 맞춥니다 — 눈대중으로 찍으면 의자 옆에 떠서 앉습니다.
+
+---
+
+## 프롬프트 12 — 스테인리스 가게의 바석 낮추기
+
+현재 `bg-shop.webp` 는 벽 바 상판이 높고 스툴이 바 체어라, 사람이 앉으면 자세가 어정쩡합니다. 상판과 의자를 식탁 높이로 낮춘 같은 그림이 필요합니다.
+
+**`bg-shop.webp` 와 `bg-shop-wood.webp` 를 둘 다 첨부**하세요. 두 번째 그림이 원하는 바 높이의 본보기입니다.
+
+```
+Two images of the same snack bar are attached: a stainless-steel one, and a
+warm wooden one.
+
+Redraw the stainless-steel room, keeping its own style, colours and materials
+exactly — pale tiles, steel counters, black fittings. Do not make it warmer or
+more wooden. Change one thing only.
+
+Its bar along the left wall is too high. The wall ledge is mounted at
+standing-bar height and the stools are tall bar chairs, so anyone sitting
+there looks perched. Lower the ledge and replace the tall stools with three
+low ordinary stools, the height of a dining chair, exactly as high as the
+stools in the wooden picture. Keep them steel-and-black to match the room
+they are in; only the height changes.
+
+Keep all three stools in the same positions along the wall, at roughly
+(11%, 55%), (9%, 70%) and (7%, 84%) of the image. Keep the back counter,
+its equipment and the doorway exactly where they are.
+
+Draw no tables, no chairs other than the three at the bar, no people, and
+nothing standing on the floor between 30% and 96% of the way down the image.
+
+Wide landscape image. No text, no UI, no frames, no borders, no watermark.
+```
+
+받으시면 `bg-shop.png` 로 덮어써 주세요. 제가 스툴 좌표를 다시 재서 `src/data/looks.js` 의 `steel.bar` 를 맞춥니다.
