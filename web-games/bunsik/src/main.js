@@ -27,6 +27,9 @@ import {
   drawSettlement, drawClosingBanner, hitNextButton, hitUpgrade,
 } from './render/settlement.js';
 import { createProgress, derive, offers, buy } from './sim/progress.js';
+import { pickStore, loadGame, saveGame, applySave } from './save.js';
+import { loadSheets } from './render/atlas.js';
+import { gameplayStart, gameplayStop } from './sdk.js';
 
 const STEP = 1 / 60;
 const MAX_FRAME = 0.25;
@@ -59,8 +62,8 @@ function toWorld(clientX, clientY) {
 
 const game = {
   player: {
-    x: 500, y: 350, facing: 1, walkT: 0, moving: false,
-    carry: null, look: makeLook(0, { shirt: '#e4572e', hairStyle: 'short' }),
+    x: 500, y: 350, facing: 1, facingVis: 1, walkT: 0, moving: false, pop: 0,
+    carry: null, look: makeLook(0, { sprite: 'owner', shirt: '#e4572e', hairStyle: 'short' }),
   },
   kitchen: createKitchen(),
   wallet: createWallet(),
@@ -72,6 +75,8 @@ const game = {
   offers: [],
   helpers: [],
   world: null,
+  store: null,
+  savedRecord: null,
   spawnTimer: 2,
   pending: [],
   actionCooldown: 0,
@@ -95,12 +100,14 @@ function updatePlayer(dt) {
   const pl = game.player;
   const dir = readMove(pl.x, pl.y);
   pl.moving = dir.x !== 0 || dir.y !== 0;
+  pl.walkT += dt;
+  pl.pop = Math.max(0, pl.pop - dt * 3.4);
+  pl.facingVis += (pl.facing - pl.facingVis) * Math.min(1, dt * 14);
   if (pl.moving) {
     pl.x += dir.x * game.derived.playerSpeed * dt;
     pl.y += dir.y * game.derived.playerSpeed * dt;
     if (dir.x < -0.1) pl.facing = -1;
     if (dir.x > 0.1) pl.facing = 1;
-    pl.walkT += dt;
   }
   pl.x = clamp(pl.x, 40, WORLD_W - 40);
   pl.y = clamp(pl.y, 215, WORLD_H - 30);
@@ -112,10 +119,12 @@ function updatePlayer(dt) {
   const near = nearestParty(pl.x, pl.y, 76);
   if (near) {
     if (needsOrderTaken(near) && tryTakeOrder(near)) {
+      pl.pop = 0.7;
       game.actionCooldown = 0.26;
       return;
     }
     if (!pl.carry && needsCollecting(near) && tryCollect(near, game.world)) {
+      pl.pop = 0.7;
       game.actionCooldown = 0.26;
       return;
     }
@@ -127,6 +136,7 @@ function updatePlayer(dt) {
       pl.carry = got.kind === 'dish'
         ? { kind: 'dish', dishId: got.dishId, dish: MENU[got.dishId] }
         : got;
+      pl.pop = 0.5;
       game.actionCooldown = 0.28;
     }
     return;
@@ -135,6 +145,7 @@ function updatePlayer(dt) {
   if (pl.carry.kind === 'ingredient') {
     if (tryDeposit(game.kitchen, pl.carry, pl.x, pl.y, game.derived)) {
       pl.carry = null;
+      pl.pop = 0.6;
       game.actionCooldown = 0.28;
     }
     return;
@@ -144,6 +155,7 @@ function updatePlayer(dt) {
     const target = nearestParty(pl.x, pl.y, 72);
     if (target && tryServe(target, pl.carry.dishId)) {
       pl.carry = null;
+      pl.pop = 1;
       game.actionCooldown = 0.28;
     }
   }
@@ -179,7 +191,10 @@ function update(dt) {
     if (!press.confirm) {
       const bought = hitUpgrade(press.x, press.y, game.offers);
       if (bought) {
-        if (buy(game.progress, bought, game.wallet)) refreshShop();
+        if (buy(game.progress, bought, game.wallet)) {
+          refreshShop();
+          saveGame(game, game.store);
+        }
         return;
       }
     }
@@ -188,6 +203,8 @@ function update(dt) {
       game.player.carry = null;
       game.spawnTimer = 1.4;
       game.pending.length = 0;
+      saveGame(game, game.store);
+      gameplayStart();
     }
     return;
   }
@@ -202,6 +219,14 @@ function update(dt) {
     if (game.parties[i].gone) game.parties.splice(i, 1);
   }
   updateDay(game.day, dt, world);
+
+  // The end of a day is the one point where everything is settled, so that is
+  // where progress is written.
+  if (game.day.phase === 'settlement' && game.savedRecord !== game.day.record) {
+    game.savedRecord = game.day.record;
+    saveGame(game, game.store);
+    gameplayStop();
+  }
 }
 
 // Recomputed whenever an upgrade lands, so the shop and the offer list on
@@ -293,14 +318,16 @@ function render() {
         drawRobot(ctx, d.helper);
       } else {
         drawCharacter(ctx, {
-          x: d.helper.x, y: d.helper.y, look: d.helper.look, facing: d.helper.facing,
+          x: d.helper.x, y: d.helper.y, look: d.helper.look,
+          facing: d.helper.facing, turn: d.helper.facingVis,
           walkT: d.helper.walkT, moving: d.helper.moving, carry: d.helper.carry, apron: true,
         });
       }
     } else if (d.player) {
       drawCharacter(ctx, {
-        x: pl.x, y: pl.y, look: pl.look, facing: pl.facing,
-        walkT: pl.walkT, moving: pl.moving, carry: pl.carry, apron: true,
+        x: pl.x, y: pl.y, look: pl.look,
+        facing: pl.facing, turn: pl.facingVis,
+        walkT: pl.walkT, moving: pl.moving, pop: pl.pop, carry: pl.carry, apron: true,
       });
     } else {
       drawMember(ctx, d.p, d.member);
@@ -339,8 +366,12 @@ game.world = {
   parties: game.parties, wallet: game.wallet,
   occupancy: game.occupancy, derived: null,
 };
+loadSheets();
+game.store = pickStore();
+applySave(game, loadGame(game.store));
 refreshShop();
 snapshotWallet(game.day, game.wallet);
+gameplayStart();
 resize();
 initInput(canvas, toWorld);
 requestAnimationFrame(frame);

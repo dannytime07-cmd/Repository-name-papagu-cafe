@@ -1,14 +1,30 @@
 // The shop itself: floor, kitchen line, tables, counters.
-// Drawn from shapes for now; each of these is a seam where an image can drop in
-// later without touching the simulation.
+//
+// Every piece is drawn from the art when the art has loaded and from shapes
+// when it has not, so the shop is playable from the first frame and never
+// half-drawn.
 
 import { fillRound, circle, groundShadow, text, meter } from './draw.js';
-import { TABLES, TAKEAWAY, ENTRANCE, WORLD_W, WORLD_H, openTables } from '../sim/layout.js';
+import {
+  TABLES, BAR, TAKEAWAY, ENTRANCE, WORLD_W, WORLD_H, openTables, openBarSeats,
+} from '../sim/layout.js';
 import { INGREDIENTS, MENU } from '../data/menu.js';
-import { FULL_SHOP, isOpen, cookTimeOf } from '../sim/kitchen.js';
+import { FULL_SHOP, isOpen, stationOpen, cooking, cookTimeOf } from '../sim/kitchen.js';
 import { drawDish } from './character.js';
+import { ready, drawSprite, drawBackground } from './atlas.js';
+import { PROPS, STATION_ART, PROPS_SHEET } from '../data/sprites.js';
+
+// Draws a prop by name. Returns false if that drawing is not available, so
+// the caller can fall back to shapes.
+function prop(ctx, key, x, y, scale = 1, opts = {}) {
+  const art = PROPS[key];
+  if (!art || !ready(art.sheet)) return false;
+  return drawSprite(ctx, art.sheet, art.frame, x, y, art.scale * scale, opts);
+}
 
 export function drawFloor(ctx) {
+  if (drawBackground(ctx, WORLD_W, WORLD_H)) return;
+
   // wall
   ctx.fillStyle = '#f0e2d0';
   ctx.fillRect(0, 0, WORLD_W, 170);
@@ -30,9 +46,11 @@ export function drawFloor(ctx) {
 }
 
 export function drawKitchen(ctx, kitchen, d = FULL_SHOP) {
-  // counter slab running along the kitchen line
-  fillRound(ctx, 120, 196, 760, 86, 14, '#b9c2c9');
-  fillRound(ctx, 120, 196, 760, 16, 8, '#d7dee3');
+  // The counter is painted into the shop once the background is up.
+  if (!ready(PROPS_SHEET)) {
+    fillRound(ctx, 200, 230, 950, 86, 14, '#b9c2c9');
+    fillRound(ctx, 200, 230, 950, 16, 8, '#d7dee3');
+  }
 
   for (const bin of kitchen.bins) {
     const ing = INGREDIENTS[bin.ingredient];
@@ -46,14 +64,17 @@ export function drawKitchen(ctx, kitchen, d = FULL_SHOP) {
   }
 
   for (const st of kitchen.stations) {
-    const dish = MENU[st.dish];
-    if (!isOpen(d, st.dish)) { drawShuttered(ctx, st.x, st.y, 92); continue; }
-    groundShadow(ctx, st.x, st.y + 32, 44, 9);
-    fillRound(ctx, st.x - 44, st.y - 28, 88, 60, 9, '#8e9aa3');
-    fillRound(ctx, st.x - 38, st.y - 24, 76, 40, 6, st.loaded > 0 ? dish.sauce : '#3f4750');
+    if (!stationOpen(d, st.id)) { drawShuttered(ctx, st.x, st.y, 92); continue; }
+    const busyWith = cooking(st);
+    const dish = busyWith ? MENU[busyWith] : null;
+    groundShadow(ctx, st.x, st.y + 30, 42, 9);
+    if (!prop(ctx, STATION_ART[st.id], st.x, st.y + 30)) {
+      fillRound(ctx, st.x - 44, st.y - 28, 88, 60, 9, '#8e9aa3');
+      fillRound(ctx, st.x - 38, st.y - 24, 76, 40, 6, dish ? dish.sauce : '#3f4750');
+    }
 
-    if (st.loaded > 0) {
-      const t = st.progress / cookTimeOf(st.dish, d);
+    if (dish) {
+      const t = st.progress / cookTimeOf(busyWith, d);
       meter(ctx, st.x - 34, st.y + 20, 68, 7, t, '#ffd166');
       // steam
       ctx.fillStyle = 'rgba(255,255,255,.5)';
@@ -64,8 +85,8 @@ export function drawKitchen(ctx, kitchen, d = FULL_SHOP) {
       }
       ctx.globalAlpha = 1;
     }
-    if (st.loaded > 1) {
-      text(ctx, `+${st.loaded - 1}`, st.x + 34, st.y - 30, { size: 15, color: '#fff', stroke: '#2b2b33', align: 'center' });
+    if (st.queue.length > 1) {
+      text(ctx, `+${st.queue.length - 1}`, st.x + 34, st.y - 30, { size: 15, color: '#fff', stroke: '#2b2b33', align: 'center' });
     }
 
     // finished plates waiting on the pass
@@ -79,9 +100,11 @@ export function drawKitchen(ctx, kitchen, d = FULL_SHOP) {
 
   // takeaway counter
   if (!d.takeaway) { drawShuttered(ctx, TAKEAWAY.x, TAKEAWAY.y, 108); return; }
-  groundShadow(ctx, TAKEAWAY.x, TAKEAWAY.y + 34, 50, 10);
-  fillRound(ctx, TAKEAWAY.x - 52, TAKEAWAY.y - 30, 104, 64, 10, '#a8b4bd');
-  fillRound(ctx, TAKEAWAY.x - 52, TAKEAWAY.y - 30, 104, 14, 7, '#c6d0d7');
+  groundShadow(ctx, TAKEAWAY.x, TAKEAWAY.y + 32, 48, 10);
+  if (!prop(ctx, 'st_takeaway', TAKEAWAY.x, TAKEAWAY.y + 32)) {
+    fillRound(ctx, TAKEAWAY.x - 52, TAKEAWAY.y - 30, 104, 64, 10, '#a8b4bd');
+    fillRound(ctx, TAKEAWAY.x - 52, TAKEAWAY.y - 30, 104, 14, 7, '#c6d0d7');
+  }
   text(ctx, 'TAKEAWAY', TAKEAWAY.x, TAKEAWAY.y + 50, {
     size: 13, color: '#6b5a4a', align: 'center', weight: 700,
   });
@@ -102,17 +125,25 @@ function drawShuttered(ctx, x, y, w) {
 export function drawStools(ctx, d = FULL_SHOP) {
   for (const t of openTables(d.tableCount)) {
     groundShadow(ctx, t.x, t.y + 34, 64, 12);
-    for (const s of t.seats) {
-      groundShadow(ctx, s.x, s.y + 12, 16, 5);
-      circle(ctx, s.x, s.y + 4, 15, '#c0442f');
-      circle(ctx, s.x, s.y + 1, 15, '#d8543d');
-    }
+    for (const s of t.seats) drawStool(ctx, s.x, s.y + 10);
   }
+  // The bar's own stools are painted into the shop already.
+  if (!ready(PROPS_SHEET)) {
+    for (const s of openBarSeats(d.barCount)) drawStool(ctx, s.x, s.y + 10);
+  }
+}
+
+function drawStool(ctx, x, y) {
+  groundShadow(ctx, x, y + 4, 16, 5);
+  if (prop(ctx, 'stool', x, y + 6, 0.62)) return;
+  circle(ctx, x, y - 6, 15, '#c0442f');
+  circle(ctx, x, y - 9, 15, '#d8543d');
 }
 
 // Table tops join the depth sort so people behind a table are partly hidden by
 // it and people in front of it are drawn over it.
 export function drawTableTop(ctx, t) {
+  if (prop(ctx, 'table', t.x, t.y + 34, 0.92)) return;
   fillRound(ctx, t.x - 58, t.y - 30, 116, 62, 10, '#d9a05b');
   fillRound(ctx, t.x - 58, t.y - 30, 116, 12, 6, '#e8b672');
 }

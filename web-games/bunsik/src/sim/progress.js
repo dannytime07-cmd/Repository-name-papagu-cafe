@@ -6,6 +6,7 @@
 
 import { UPGRADES, UPGRADE_IDS, costAt, maxLevel, valueAt } from '../data/upgrades.js';
 import { ORDER_MODES, PAY_MODES, STAFF, ROBOT } from '../data/operations.js';
+import { MENU } from '../data/menu.js';
 
 export function createProgress() {
   const levels = {};
@@ -26,8 +27,10 @@ export function priceOf(progress, id) {
 
 export function derive(progress) {
   const ops = progress.ops;
-  const dishes = new Set(['tteokbokki']);
-  if (valueAt('kimbap', levelOf(progress, 'kimbap'))) dishes.add('kimbap');
+  const dishes = new Set();
+  for (const dish of Object.values(MENU)) {
+    if (!dish.unlockCost || valueAt(dish.id, levelOf(progress, dish.id))) dishes.add(dish.id);
+  }
 
   const orderMode = ORDER_MODES[ops.order];
   const payMode = PAY_MODES[ops.pay];
@@ -144,8 +147,25 @@ function equipmentOffers(progress) {
 
 // Staffing decisions first, because they are the ones that change how a day
 // feels; then equipment, cheapest first.
+// Three kinds of spending compete for the same few rows, so they take turns
+// instead of the cheapest kind crowding the others out: with a dozen dishes
+// still to unlock, a list sorted purely by price would never show a kiosk or a
+// bigger pass again.
 export function offers(progress, limit = 5) {
-  const ops = opsOffers(progress);
-  const kit = equipmentOffers(progress).sort((a, b) => a.price - b.price);
-  return [...ops, ...kit].slice(0, limit);
+  const byPrice = (a, b) => a.price - b.price;
+  const kit = equipmentOffers(progress).sort(byPrice);
+  const queues = [
+    opsOffers(progress),
+    kit.filter((o) => UPGRADES[o.id] && UPGRADES[o.id].menu),
+    kit.filter((o) => !UPGRADES[o.id] || !UPGRADES[o.id].menu),
+  ];
+
+  const out = [];
+  while (out.length < limit && queues.some((q) => q.length)) {
+    for (const q of queues) {
+      if (!q.length || out.length >= limit) continue;
+      out.push(q.shift());
+    }
+  }
+  return out;
 }

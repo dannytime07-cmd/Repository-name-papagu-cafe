@@ -1,0 +1,164 @@
+// Saving progress.
+//
+// Only what survives a day is written: the till, what the shop has bought, how
+// it is run, and which day it is. Nothing mid-service is stored, so a save is
+// always taken at a clean point and restoring can never drop a player into a
+// half-finished order.
+//
+// Anything read back is treated as untrusted and validated field by field: a
+// corrupted or hand-edited save is discarded, never partly applied.
+
+import { dataModule } from './sdk.js';
+import { UPGRADE_IDS } from './data/upgrades.js';
+import { maxLevel } from './data/upgrades.js';
+import { ORDER_MODES, PAY_MODES, STAFF, ROBOT } from './data/operations.js';
+
+export const SAVE_KEY = 'bunsik.save';
+export const SAVE_VERSION = 1;
+
+// A store that cannot fail, used when there is neither an SDK nor a browser.
+function memoryStore() {
+  const map = new Map();
+  return {
+    kind: 'memory',
+    getItem: (k) => (map.has(k) ? map.get(k) : null),
+    setItem: (k, v) => map.set(k, v),
+    removeItem: (k) => map.delete(k),
+  };
+}
+
+export function pickStore() {
+  const portal = dataModule();
+  if (portal) {
+    return {
+      kind: 'portal',
+      getItem: (k) => portal.getItem(k),
+      setItem: (k, v) => portal.setItem(k, v),
+      removeItem: (k) => portal.removeItem?.(k),
+    };
+  }
+  try {
+    const ls = globalThis.localStorage;
+    if (ls) {
+      ls.setItem('bunsik.probe', '1');
+      ls.removeItem('bunsik.probe');
+      return {
+        kind: 'local',
+        getItem: (k) => ls.getItem(k),
+        setItem: (k, v) => ls.setItem(k, v),
+        removeItem: (k) => ls.removeItem(k),
+      };
+    }
+  } catch {
+    // private browsing, blocked storage: fall through
+  }
+  return memoryStore();
+}
+
+// --- shaping --------------------------------------------------------------
+
+export function serialize(game) {
+  const w = game.wallet;
+  const p = game.progress;
+  return {
+    version: SAVE_VERSION,
+    day: game.day.number,
+    wallet: {
+      money: w.money, served: w.served, walkouts: w.walkouts,
+      covered: w.covered, unpaid: w.unpaid, wages: w.wages,
+    },
+    levels: { ...p.levels },
+    ops: { ...p.ops },
+  };
+}
+
+const intIn = (v, lo, hi) => (
+  Number.isInteger(v) && v >= lo && v <= hi ? v : null
+);
+
+export function deserialize(text) {
+  let raw;
+  try {
+    raw = JSON.parse(text);
+  } catch {
+    return null;
+  }
+  if (!raw || typeof raw !== 'object') return null;
+  if (raw.version !== SAVE_VERSION) return null;
+
+  const day = intIn(raw.day, 1, 100000);
+  if (day === null) return null;
+
+  const rw = raw.wallet;
+  if (!rw || typeof rw !== 'object') return null;
+  if (!Number.isFinite(rw.money) || Math.abs(rw.money) > 1e12) return null;
+  const wallet = { money: Math.round(rw.money) };
+  for (const key of ['served', 'walkouts', 'covered', 'unpaid', 'wages']) {
+    const v = intIn(rw[key], 0, 1e12);
+    if (v === null) return null;
+    wallet[key] = v;
+  }
+
+  const rl = raw.levels;
+  if (!rl || typeof rl !== 'object') return null;
+  // A track the save has never heard of is simply unbought. That way adding a
+  // dish to the game does not throw away everyone's shop.
+  const levels = {};
+  for (const id of UPGRADE_IDS) {
+    if (rl[id] === undefined) { levels[id] = 0; continue; }
+    const v = intIn(rl[id], 0, maxLevel(id));
+    if (v === null) return null;
+    levels[id] = v;
+  }
+
+  const ro = raw.ops;
+  if (!ro || typeof ro !== 'object') return null;
+  if (!ORDER_MODES[ro.order] || !PAY_MODES[ro.pay]) return null;
+  const staff = intIn(ro.staff, 0, STAFF.max);
+  const robots = intIn(ro.robots, 0, ROBOT.max);
+  if (staff === null || robots === null) return null;
+
+  return {
+    version: SAVE_VERSION,
+    day,
+    wallet,
+    levels,
+    ops: { order: ro.order, pay: ro.pay, staff, robots },
+  };
+}
+
+// --- reading and writing --------------------------------------------------
+
+export function saveGame(game, store) {
+  try {
+    store.setItem(SAVE_KEY, JSON.stringify(serialize(game)));
+    return true;
+  } catch {
+    return false;                 // quota, blocked storage: play on regardless
+  }
+}
+
+export function loadGame(store) {
+  let text;
+  try {
+    text = store.getItem(SAVE_KEY);
+  } catch {
+    return null;
+  }
+  if (typeof text !== 'string' || text.length === 0) return null;
+  return deserialize(text);
+}
+
+export function clearSave(store) {
+  try { store.removeItem(SAVE_KEY); } catch { /* nothing to do */ }
+}
+
+// Applies a validated save onto a fresh game. Returns false if given nothing.
+export function applySave(game, state) {
+  if (!state) return false;
+  Object.assign(game.wallet, state.wallet);
+  game.progress.levels = { ...game.progress.levels, ...state.levels };
+  game.progress.ops = { ...game.progress.ops, ...state.ops };
+  game.day.number = state.day;
+  return true;
+}

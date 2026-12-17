@@ -5,6 +5,7 @@
 // day, and the operating choices (staff, robots, kiosks) that decide how a day
 // actually plays and what it costs.
 
+import { TOTAL_SEATS, BAR } from '../src/sim/layout.js';
 import { createKitchen, updateKitchen, tryDeposit, tryPickup, FULL_SHOP } from '../src/sim/kitchen.js';
 import { createWallet, satisfactionOf, dailyCostOf } from '../src/sim/economy.js';
 import {
@@ -22,6 +23,10 @@ import { createProgress, derive, offers, buy, priceOf } from '../src/sim/progres
 import { createHelpers, updateHelpers } from '../src/sim/helper.js';
 import { UPGRADE_IDS } from '../src/data/upgrades.js';
 import { ORDER_MODES, PAY_MODES, STAFF, ROBOT } from '../src/data/operations.js';
+import {
+  serialize, deserialize, saveGame, loadGame, clearSave, applySave,
+  pickStore, SAVE_KEY, SAVE_VERSION,
+} from '../src/save.js';
 
 const STEP = 1 / 60;
 let failures = 0;
@@ -53,7 +58,7 @@ function tick(w, seconds) {
 // Cook one dish and hand it over, standing right next to each station.
 function cookAndServe(w, party, dishId) {
   const dish = MENU[dishId];
-  const st = w.kitchen.stations.find((s) => s.dish === dishId);
+  const st = w.kitchen.stations.find((s) => s.id === dish.station);
   const bin = w.kitchen.bins.find((b) => b.dish === dishId);
   const carry = tryPickup(w.kitchen, bin.x, bin.y, w.d);
   if (!carry) return 'no ingredient';
@@ -172,7 +177,7 @@ function fullService(w, p) {
     if (spawnInto(w.parties, w.occupancy, Math.random, CUSTOMER_TYPES.office_worker, w.d) === null) refused++;
   }
   check('a full shop stops letting people in', refused > 0, `refused=${refused}`);
-  check('never more seats taken than exist', w.occupancy.size <= 12, `${w.occupancy.size}`);
+  check('never more seats taken than exist', w.occupancy.size <= TOTAL_SEATS, `${w.occupancy.size}`);
 }
 
 // --- 7. the business day runs and settles ---------------------------------
@@ -420,7 +425,7 @@ function fullService(w, p) {
 
   // Cook, leave the plate on the pass, and let them run it over.
   const dish = MENU[p.ordered[0]];
-  const st = w.kitchen.stations.find((s) => s.dish === p.ordered[0]);
+  const st = w.kitchen.stations.find((s) => s.id === MENU[p.ordered[0]].station);
   const bin = w.kitchen.bins.find((b) => b.dish === p.ordered[0]);
   tryDeposit(w.kitchen, tryPickup(w.kitchen, bin.x, bin.y, w.d), st.x, st.y, w.d);
   tick(w, dish.cookTime + 10);
@@ -446,7 +451,7 @@ function fullService(w, p) {
   tryTakeOrder(p);
 
   const dish = MENU[p.ordered[0]];
-  const st = w.kitchen.stations.find((s) => s.dish === p.ordered[0]);
+  const st = w.kitchen.stations.find((s) => s.id === MENU[p.ordered[0]].station);
   const bin = w.kitchen.bins.find((b) => b.dish === p.ordered[0]);
   tryDeposit(w.kitchen, tryPickup(w.kitchen, bin.x, bin.y, w.d), st.x, st.y, w.d);
   tick(w, dish.cookTime + 12);
@@ -477,14 +482,108 @@ function fullService(w, p) {
   for (let i = 0; i < 12; i++) {
     spawnInto(w.parties, w.occupancy, Math.random, CUSTOMER_TYPES.office_worker, w.d);
   }
-  check('a two-table shop seats at most six', w.occupancy.size <= 6, String(w.occupancy.size));
+  check('a two-table shop plus the bar seats at most nine',
+    w.occupancy.size <= 6 + BAR.seats.length, String(w.occupancy.size));
 
-  const prep = w.kitchen.stations.find((s) => s.dish === 'kimbap');
+  const prep = w.kitchen.stations.find((s) => s.id === 'prep');
   const bin = w.kitchen.bins.find((b) => b.dish === 'kimbap');
   check('a shut bin gives nothing', tryPickup(w.kitchen, bin.x, bin.y, d) === null);
-  prep.loaded = 1;
+  prep.queue.push('kimbap');
   for (let i = 0; i < 600; i++) updateKitchen(w.kitchen, STEP, d);
   check('a shut station cooks nothing', prep.output.length === 0, String(prep.output.length));
+}
+
+
+// --- 22. progress survives a reload ----------------------------------------
+{
+  const fakeGame = () => ({
+    wallet: createWallet(),
+    progress: createProgress(),
+    day: createDay(),
+  });
+
+  const store = pickStore();
+  clearSave(store);
+  check('a fresh player has no save', loadGame(store) === null);
+
+  const g = fakeGame();
+  g.wallet.money = 48250;
+  g.wallet.served = 37;
+  g.wallet.unpaid = 2;
+  g.day.number = 9;
+  const wallet = g.wallet;
+  buy(g.progress, 'kimbap', wallet);
+  buy(g.progress, 'staff', wallet);
+  buy(g.progress, 'order_kiosk', wallet);
+  const expected = { money: wallet.money, staff: g.progress.ops.staff };
+
+  check('writing a save reports success', saveGame(g, store) === true);
+
+  const back = fakeGame();
+  check('a save is found on the way back in', applySave(back, loadGame(store)) === true);
+  check('the till is restored', back.wallet.money === expected.money, String(back.wallet.money));
+  check('the counters are restored', back.wallet.served === 37 && back.wallet.unpaid === 2);
+  check('the day is restored', back.day.number === 9, String(back.day.number));
+  check('the menu is restored', derive(back.progress).dishes.has('kimbap'));
+  check('the kiosk is restored', derive(back.progress).orderMode.id === 'kiosk');
+  check('the payroll is restored', derive(back.progress).staff === expected.staff);
+  check('tomorrow still costs money', dailyCostOf(derive(back.progress)) === STAFF.dailyWage);
+
+  clearSave(store);
+  check('clearing really clears', loadGame(store) === null);
+}
+
+// --- 23. a damaged save is thrown away, never half-applied ------------------
+{
+  const good = serialize({
+    wallet: createWallet(), progress: createProgress(), day: createDay(),
+  });
+  const mangle = (fn) => {
+    const copy = JSON.parse(JSON.stringify(good));
+    fn(copy);
+    return deserialize(JSON.stringify(copy));
+  };
+
+  check('a clean save round-trips', deserialize(JSON.stringify(good)) !== null);
+  check('junk is rejected', deserialize('not json at all') === null);
+  check('an empty string is rejected', deserialize('') === null);
+  check('null is rejected', deserialize('null') === null);
+  check('an old version is rejected', mangle((c) => { c.version = SAVE_VERSION - 1; }) === null);
+  check('a missing wallet is rejected', mangle((c) => { delete c.wallet; }) === null);
+  check('an absurd balance is rejected', mangle((c) => { c.wallet.money = 1e18; }) === null);
+  check('a non-numeric balance is rejected', mangle((c) => { c.wallet.money = 'lots'; }) === null);
+  check('a negative service count is rejected', mangle((c) => { c.wallet.served = -4; }) === null);
+  check('day zero is rejected', mangle((c) => { c.day = 0; }) === null);
+  check('an over-levelled upgrade is rejected', mangle((c) => { c.levels.tables = 99; }) === null);
+  // A save made before a dish was added has to survive the update, or every
+  // content update would wipe everyone's shop.
+  const older = mangle((c) => { delete c.levels.griddle; delete c.levels.budae; });
+  check('a save from before a new dish still loads', older !== null);
+  check('and a track it never knew counts as unbought',
+    !!older && older.levels.griddle === 0 && older.levels.budae === 0);
+  check('a corrupt level is still rejected', mangle((c) => { c.levels.griddle = 'lots'; }) === null);
+  check('an unknown order mode is rejected', mangle((c) => { c.ops.order = 'telepathy'; }) === null);
+  check('more staff than can be hired is rejected',
+    mangle((c) => { c.ops.staff = STAFF.max + 1; }) === null);
+  check('negative robots are rejected', mangle((c) => { c.ops.robots = -1; }) === null);
+
+  // A rejected save must leave a fresh game untouched.
+  const fresh = { wallet: createWallet(), progress: createProgress(), day: createDay() };
+  check('a rejected save changes nothing', applySave(fresh, null) === false);
+  check('and the shop is still day one', fresh.day.number === 1 && fresh.wallet.money === 0);
+}
+
+// --- 24. saving works even with no storage at all --------------------------
+{
+  const store = pickStore();
+  check('there is always some store', store && typeof store.setItem === 'function');
+  const g = { wallet: createWallet(), progress: createProgress(), day: createDay() };
+  g.wallet.money = 1234;
+  check('writing never throws', saveGame(g, store) === true);
+  const back = { wallet: createWallet(), progress: createProgress(), day: createDay() };
+  applySave(back, loadGame(store));
+  check('and reads back', back.wallet.money === 1234, String(back.wallet.money));
+  clearSave(store);
 }
 
 console.log(failures === 0 ? '\nALL PASS' : `\n${failures} FAILED`);

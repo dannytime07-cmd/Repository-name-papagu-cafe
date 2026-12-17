@@ -1,24 +1,141 @@
-// Dishes, their ingredient and which station makes them.
+// The menu, its ingredients, and which station cooks what.
+//
+// A station is a kind of cooking, not a single recipe: the griddle takes
+// anything that gets fried on a flat top, the pot takes anything boiled. So a
+// new dish is one row here and nothing else — no new code, no new furniture —
+// and it lands on a station the shop already owns.
+//
+// `unlockCost` of 0 means the dish is on the menu from day one. Any other
+// number becomes an upgrade the player buys, generated in upgrades.js.
+
+export const STATIONS = {
+  pan:     { id: 'pan',     label: 'Griddle' },
+  pot:     { id: 'pot',     label: 'Stock Pot' },
+  prep:    { id: 'prep',    label: 'Prep Counter' },
+  steamer: { id: 'steamer', label: 'Steamer' },
+  fryer:   { id: 'fryer',   label: 'Fryer' },
+  fridge:  { id: 'fridge',  label: 'Drinks Fridge' },
+};
+
+export const STATION_IDS = Object.keys(STATIONS);
 
 export const INGREDIENTS = {
-  rice_cake:   { id: 'rice_cake',   label: 'Rice Cake',   color: '#f7f1e3', bin: '#cfd6dd' },
-  kimbap_roll: { id: 'kimbap_roll', label: 'Kimbap Roll', color: '#2f3b2a', bin: '#c9d3c0' },
+  rice_cake:   { id: 'rice_cake',   label: 'Rice Cakes',    color: '#f7f1e3', bin: '#cfd6dd' },
+  kimbap_roll: { id: 'kimbap_roll', label: 'Kimbap Rolls',  color: '#2f3b2a', bin: '#c9d3c0' },
+  ramen_pack:  { id: 'ramen_pack',  label: 'Ramen',         color: '#f0c247', bin: '#e8dcc0' },
+  mandu_tray:  { id: 'mandu_tray',  label: 'Dumplings',     color: '#f3e7d3', bin: '#d8d2c6' },
+  sundae_coil: { id: 'sundae_coil', label: 'Sundae',        color: '#4a3140', bin: '#c7bcc4' },
+  kimchi_mix:  { id: 'kimchi_mix',  label: 'Kimchi & Rice', color: '#d2452c', bin: '#e3c3bb' },
+  bibim_bowl:  { id: 'bibim_bowl',  label: 'Bibim Veg',     color: '#4e8c3a', bin: '#cfdcc3' },
+  cutlet:      { id: 'cutlet',      label: 'Pork Cutlets',  color: '#d9a05b', bin: '#e3d4c0' },
+  omurice_kit: { id: 'omurice_kit', label: 'Egg & Rice',    color: '#f6c445', bin: '#eadfc4' },
+  pork_belly:  { id: 'pork_belly',  label: 'Pork Belly',    color: '#c8553d', bin: '#e0c6bd' },
+  budae_kit:   { id: 'budae_kit',   label: 'Budae Pot',     color: '#cf4a3a', bin: '#e0c3bc' },
+  cola_bottle: { id: 'cola_bottle', label: 'Cola',          color: '#3a2318', bin: '#c9bdb6' },
+  cider_bottle:{ id: 'cider_bottle',label: 'Cider',         color: '#bfe4d2', bin: '#c3d6cd' },
 };
 
 export const MENU = {
   tteokbokki: {
-    id: 'tteokbokki', label: 'Tteokbokki', labelKo: '떡볶이',
+    id: 'tteokbokki', label: 'Tteokbokki', labelKo: '떡볶이', sprite: 'tteokbokki',
     ingredient: 'rice_cake', station: 'pan',
-    cookTime: 3.4, price: 4000,
+    cookTime: 3.4, price: 4000, unlockCost: 0,
     sauce: '#e03b25', garnish: '#2f9e44',
   },
   kimbap: {
-    id: 'kimbap', label: 'Kimbap', labelKo: '김밥',
+    id: 'kimbap', label: 'Kimbap', labelKo: '김밥', sprite: 'kimbap',
     ingredient: 'kimbap_roll', station: 'prep',
-    cookTime: 2.2, price: 3000,
+    cookTime: 2.2, price: 3000, unlockCost: 9000,
+    unlockHint: 'Quick to make, brings new faces in',
     sauce: '#2f3b2a', garnish: '#f4c04f',
+  },
+  ramen: {
+    id: 'ramen', label: 'Ramen', labelKo: '라면', sprite: null,
+    ingredient: 'ramen_pack', station: 'pot',
+    cookTime: 3.0, price: 4500, unlockCost: 15000,
+    unlockHint: 'The first thing the pot is good for',
+    sauce: '#d6452c', garnish: '#f6c445',
+  },
+  mandu: {
+    id: 'mandu', label: 'Dumplings', labelKo: '만두', sprite: null,
+    ingredient: 'mandu_tray', station: 'steamer',
+    cookTime: 3.2, price: 5000, unlockCost: 22000,
+    unlockHint: 'Steams while you do something else',
+    sauce: '#efe2cc', garnish: '#b4843f',
+  },
+  sundae: {
+    id: 'sundae', label: 'Sundae', labelKo: '순대', sprite: null,
+    ingredient: 'sundae_coil', station: 'steamer',
+    cookTime: 3.6, price: 5500, unlockCost: 30000,
+    unlockHint: 'Regulars order it without looking',
+    sauce: '#4a3140', garnish: '#d8cfc5',
+  },
+  kimchi_rice: {
+    id: 'kimchi_rice', label: 'Kimchi Fried Rice', labelKo: '김치볶음밥', sprite: null,
+    ingredient: 'kimchi_mix', station: 'pan',
+    cookTime: 4.0, price: 6500, unlockCost: 40000,
+    unlockHint: 'A proper meal, priced like one',
+    sauce: '#d2452c', garnish: '#f6c445',
+  },
+  bibimbap: {
+    id: 'bibimbap', label: 'Bibimbap', labelKo: '비빔밥', sprite: null,
+    ingredient: 'bibim_bowl', station: 'prep',
+    cookTime: 3.0, price: 6500, unlockCost: 52000,
+    unlockHint: 'No cooking, just assembly',
+    sauce: '#c3452e', garnish: '#4e8c3a',
+  },
+  donkatsu: {
+    id: 'donkatsu', label: 'Pork Cutlet', labelKo: '돈까스', sprite: null,
+    ingredient: 'cutlet', station: 'fryer',
+    cookTime: 5.2, price: 8000, unlockCost: 66000,
+    unlockHint: 'Slow to fry, worth the wait',
+    sauce: '#8a4a28', garnish: '#d9a05b',
+  },
+  omurice: {
+    id: 'omurice', label: 'Omurice', labelKo: '오무라이스', sprite: null,
+    ingredient: 'omurice_kit', station: 'pan',
+    cookTime: 4.6, price: 7500, unlockCost: 82000,
+    unlockHint: 'Another thing the griddle has to fit in',
+    sauce: '#e8a33d', garnish: '#d6452c',
+  },
+  jeyuk: {
+    id: 'jeyuk', label: 'Spicy Pork Rice', labelKo: '제육덮밥', sprite: null,
+    ingredient: 'pork_belly', station: 'pan',
+    cookTime: 4.8, price: 8500, unlockCost: 100000,
+    unlockHint: 'The lunch crowd comes for this',
+    sauce: '#b8402c', garnish: '#2f9e44',
+  },
+  budae: {
+    id: 'budae', label: 'Army Stew', labelKo: '부대찌개', sprite: null,
+    ingredient: 'budae_kit', station: 'pot',
+    cookTime: 6.0, price: 10000, unlockCost: 125000,
+    unlockHint: 'Takes the longest and earns the most',
+    sauce: '#cf4a3a', garnish: '#f0c247',
+  },
+  cola: {
+    id: 'cola', label: 'Cola', labelKo: '콜라', sprite: null,
+    ingredient: 'cola_bottle', station: 'fridge',
+    cookTime: 0.8, price: 2000, unlockCost: 6000,
+    unlockHint: 'Costs you nothing to pour, and almost everyone wants one',
+    sauce: '#3a2318', garnish: '#e8e2d8',
+  },
+  cider: {
+    id: 'cider', label: 'Cider', labelKo: '사이다', sprite: null,
+    ingredient: 'cider_bottle', station: 'fridge',
+    cookTime: 0.8, price: 2000, unlockCost: 12000,
+    unlockHint: 'The other half of the fridge',
+    sauce: '#bfe4d2', garnish: '#e8e2d8',
   },
 };
 
 export const MENU_IDS = Object.keys(MENU);
 export function dishOf(id) { return MENU[id]; }
+
+// Which dishes a station can cook, in menu order.
+export function dishesAt(stationId) {
+  return MENU_IDS.filter((id) => MENU[id].station === stationId);
+}
+
+// The dish an ingredient turns into.
+export const DISH_BY_INGREDIENT = {};
+for (const dish of Object.values(MENU)) DISH_BY_INGREDIENT[dish.ingredient] = dish.id;

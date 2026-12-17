@@ -32,6 +32,7 @@ export function createParty(type, rand = Math.random, d = FULL_SHOP) {
     members.push({
       look: makeLook(seed, (type.looks && type.looks[i]) || type.look || {}),
       walkT: Math.random() * 6,
+      baseOx: i * 30, baseOy: 0, moving: false, turn: undefined,
       ox: i * 30, oy: 0,
     });
   }
@@ -54,6 +55,8 @@ export function createParty(type, rand = Math.random, d = FULL_SHOP) {
     tx: ENTRANCE.x,
     ty: ENTRANCE.y,
     facing: -1,
+    facingVis: -1,     // catches up to `facing`, so turning round is not a snap
+    pop: 0,            // a short reaction: food arriving, a bill paid, giving up
     moving: false,
     state: 'entering',
     patience: type.patience,
@@ -116,11 +119,32 @@ function layoutMembers(p) {
   if (p.seatKeys.length) {
     p.seatKeys.forEach((key, i) => {
       const s = seatPos(key);
-      p.members[i].ox = s.x - p.x;
-      p.members[i].oy = s.y - p.y;
+      p.members[i].baseOx = s.x - p.x;
+      p.members[i].baseOy = s.y - p.y;
     });
   } else {
-    p.members.forEach((m, i) => { m.ox = i * 34; m.oy = 0; });
+    p.members.forEach((m, i) => { m.baseOx = i * 34; m.baseOy = 0; });
+  }
+}
+
+// Where each member actually stands this frame. Most people stand where they
+// were put; a restless child never does, which is the whole point of them.
+const ROAMING = new Set(['awaiting_order', 'waiting', 'eating', 'billing']);
+
+function placeMembers(p) {
+  const roams = p.type.restless && ROAMING.has(p.state);
+  for (const m of p.members) {
+    if (roams) {
+      m.ox = m.baseOx + Math.sin(m.walkT * 2.3) * 32;
+      m.oy = m.baseOy + Math.cos(m.walkT * 1.8) * 14;
+      m.moving = true;
+      m.turn = Math.cos(m.walkT * 2.3) >= 0 ? 1 : -1;
+    } else {
+      m.ox = m.baseOx;
+      m.oy = m.baseOy;
+      m.moving = p.moving;
+      m.turn = undefined;
+    }
   }
 }
 
@@ -132,14 +156,23 @@ function headForSeat(p) {
 
 function leave(p, occupancy, angry) {
   p.angry = !!angry;
+  if (angry) p.pop = 1;
   p.state = 'leaving';
   for (const k of p.seatKeys) occupancy.delete(k);
   p.seatKeys = [];
-  p.members.forEach((m, i) => { m.ox = i * 30; m.oy = 0; });
+  p.members.forEach((m, i) => { m.baseOx = i * 30; m.baseOy = 0; });
   p.tx = EXIT.x;
   p.ty = EXIT.y;
 }
 
+// Patience is for waiting, not for walking.
+//
+// Nobody gets cross crossing the room to their own seat, and charging them
+// for it made the far seats — the bar along the wall especially — a death
+// sentence for anyone who sat there. It also kept the comparison between
+// ordering in person and ordering at a screen honest in the wrong way: both
+// walks are now free, and the screen is judged purely on the time people
+// spend fumbling at it, which is the thing that actually differs.
 function drain(p, dt, world, mult = 1) {
   p.patience -= dt * roomPressureFor(p, world.parties) * mult;
   if (p.patience <= 0) {
@@ -154,11 +187,14 @@ export function updateParty(p, dt, world) {
   if (p.gone) return;
   const d = world.derived || FULL_SHOP;
   p.flash = Math.max(0, p.flash - dt);
-  for (const m of p.members) if (p.moving) m.walkT += dt;
+  p.pop = Math.max(0, p.pop - dt * 3.4);
+  // The clock runs whether or not they are walking, so people standing still
+  // still breathe, and nobody starts a stride from the same foot.
+  for (const m of p.members) m.walkT += dt;
+  p.facingVis += (p.facing - p.facingVis) * Math.min(1, dt * 14);
 
   switch (p.state) {
     case 'to_kiosk': {
-      if (drain(p, dt, world)) break;
       if (moveToward(p, dt)) {
         p.state = 'at_kiosk';
         p.timer = kioskTimeFor(p.type);
@@ -176,7 +212,6 @@ export function updateParty(p, dt, world) {
       break;
     }
     case 'to_seat': {
-      if (drain(p, dt, world)) break;
       if (moveToward(p, dt)) {
         layoutMembers(p);
         p.state = 'waiting';
@@ -184,9 +219,6 @@ export function updateParty(p, dt, world) {
       break;
     }
     case 'entering': {
-      // Walking in costs the same patience whichever way the shop is run,
-      // so that the kiosk is judged on its own friction and nothing else.
-      if (drain(p, dt, world)) break;
       if (moveToward(p, dt)) {
         layoutMembers(p);
         p.state = d.orderMode?.needsVisit ? 'awaiting_order' : 'waiting';
@@ -230,6 +262,8 @@ export function updateParty(p, dt, world) {
       break;
     }
   }
+
+  placeMembers(p);
 }
 
 // --- things the owner, a part-timer or a robot can do to a party ----------
@@ -263,6 +297,7 @@ export function tryServe(p, dishId, byRobot = false) {
   if (p.ordered[p.servedCount] !== dishId) return false;
   p.servedCount += 1;
   p.flash = 0.8;
+  p.pop = 1;
   if (byRobot) p.servedByRobot = true;
   if (p.servedCount >= p.ordered.length) {
     p.state = 'eating';

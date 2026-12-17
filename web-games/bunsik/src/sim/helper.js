@@ -29,15 +29,15 @@ export function createHelpers(d, previous = []) {
     kind: 'staff',
     x: STAFF_HOME.x + i * 40, y: STAFF_HOME.y,
     speed: STAFF.speed,
-    look: makeLook(seed++, { shirt: '#f0a500', hairStyle: i % 2 ? 'bun' : 'short' }),
-    carry: null, task: null, walkT: 0, facing: 1, moving: false, cooldown: 0,
+    look: makeLook(seed++, { sprite: 'parttimer', shirt: '#f0a500', hairStyle: i % 2 ? 'bun' : 'short' }),
+    carry: null, task: null, walkT: 0, facing: 1, facingVis: 1, moving: false, cooldown: 0,
   }));
 
   const robots = keep('robot', d.robots || 0, ROBOT_HOME, (i) => ({
     kind: 'robot',
     x: ROBOT_HOME.x + i * 48, y: ROBOT_HOME.y,
     speed: ROBOT.speed,
-    carry: null, task: null, walkT: 0, facing: 1, moving: false, cooldown: 0,
+    carry: null, task: null, walkT: 0, facing: 1, facingVis: 1, moving: false, cooldown: 0,
   }));
 
   return [...staff, ...robots];
@@ -58,12 +58,14 @@ function taken(helpers, self, party) {
 // A plate already on the pass that somebody in the room is waiting for.
 function findDeliverable(kitchen, world, helpers, self, d) {
   for (const st of kitchen.stations) {
-    if (!st.output.length || !d.dishes.has(st.dish)) continue;
-    for (const p of world.parties) {
-      if (p.gone || p.state !== 'waiting') continue;
-      if (p.ordered[p.servedCount] !== st.dish) continue;
-      if (taken(helpers, self, p)) continue;
-      return { type: 'deliver', station: st, party: p, dish: st.dish };
+    for (const out of st.output) {
+      if (!d.dishes.has(out.dish)) continue;
+      for (const p of world.parties) {
+        if (p.gone || p.state !== 'waiting') continue;
+        if (p.ordered[p.servedCount] !== out.dish) continue;
+        if (taken(helpers, self, p)) continue;
+        return { type: 'deliver', station: st, party: p, dish: out.dish };
+      }
     }
   }
   return null;
@@ -103,8 +105,8 @@ function moveTo(h, tx, ty, dt) {
   h.y += (dy / dist) * step;
   if (dx < -0.5) h.facing = -1;
   if (dx > 0.5) h.facing = 1;
+  h.facingVis += (h.facing - h.facingVis) * Math.min(1, dt * 14);
   h.moving = true;
-  h.walkT += dt;
   return false;
 }
 
@@ -118,6 +120,7 @@ function stillValid(task) {
 }
 
 export function updateHelpers(helpers, dt, world, kitchen, d) {
+  for (const h of helpers) h.walkT += dt;
   for (const h of helpers) {
     h.cooldown = Math.max(0, h.cooldown - dt);
 
@@ -152,9 +155,10 @@ export function updateHelpers(helpers, dt, world, kitchen, d) {
       h.cooldown = 0.3;
     } else if (task.type === 'deliver') {
       if (!h.carry) {
-        const got = tryPickup(kitchen, h.x, h.y, d);
-        if (got && got.kind === 'dish') {
-          h.carry = { kind: 'dish', dishId: got.dishId, dish: MENU[got.dishId] };
+        const at = task.station.output.findIndex((o) => o.dish === task.dish);
+        if (at >= 0) {
+          task.station.output.splice(at, 1);
+          h.carry = { kind: 'dish', dishId: task.dish, dish: MENU[task.dish] };
         } else {
           h.task = null;              // somebody else got there first
         }

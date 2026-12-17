@@ -195,3 +195,255 @@ no furniture in the open floor area.
 
 ### 용량
 PNG 4장이면 압축 후 보통 합계 2~5MB입니다. CrazyGames 모바일 홈 노출 기준(초기 로드 20MB)과 로딩 10초 기준 안에 충분히 들어옵니다. 다만 받은 뒤 실제 용량을 재서, 넘치면 색 수를 줄여 다시 압축하겠습니다.
+
+---
+---
+
+# 2차 요청 — 추가된 메뉴·손님·조리대·배경
+
+**중요: 아래 4개를 돌릴 때마다 1차에서 받은 `sheet-characters.png`(또는 음식 시트)를 함께 첨부하고 "match this exact art style"을 넣어주세요.** 그래야 그림체가 안 어긋납니다.
+
+---
+
+## 프롬프트 5 — 추가 음식과 음료 시트
+
+```
+Here is the art style to match (attached). Produce a new sheet in exactly the
+same style: same thick clean outlines, same bold flat colors, same soft cel
+shading, same three-quarter view from a slightly elevated angle, same scale
+and lighting.
+
+A single 1024x1024 sprite sheet on a fully transparent background.
+
+Arrange 12 Korean snack-bar items in an evenly spaced 4x3 grid, each item
+centered in its own cell with equal margins, all at a consistent scale.
+Absolutely no text, no letters, no numbers, no labels, no background.
+
+Row 1
+1. Korean ramen served in a shallow yellow aluminum pot, curly noodles in red
+   broth, a soft egg and chopped spring onion on top, steam rising.
+2. Kimchi fried rice on a white plate: red-orange rice with chopped kimchi,
+   a fried egg with a runny yolk on top, sprinkled with seaweed flakes.
+3. Steamed Korean sundae on a white plate: dark sliced blood sausage arranged
+   in a fan, with a small mound of dipping salt beside it.
+4. Korean pork cutlet on a white oval plate: a breaded golden cutlet sliced
+   into strips, glossy brown sauce poured over it, shredded cabbage and a
+   small scoop of white rice beside it.
+
+Row 2
+5. Steamed Korean dumplings in a round bamboo steamer basket with the lid off,
+   six plump pleated dumplings inside.
+6. Korean bibimbap in a dark stone bowl: white rice topped with neat sections
+   of colorful vegetables arranged in a circle, a raw egg yolk in the middle,
+   a dab of red gochujang.
+7. Korean omurice on a white plate: a smooth yellow omelette blanket over
+   rice, a zigzag of red ketchup across the top.
+8. Korean spicy pork over rice on a white plate: glossy red stir-fried pork
+   slices with onion over a mound of white rice, green onion on top.
+
+Row 3
+9.  Korean army stew in a wide shallow metal pot: red bubbling broth with
+    sliced sausage, a slice of yellow cheese melting on top, a nest of ramen
+    noodles, chopped spring onion, steam rising.
+10. A chilled glass bottle of cola with a red label area left completely
+    blank and plain, dark liquid, water droplets on the glass.
+11. A chilled glass bottle of clear lemon-lime soda with a green label area
+    left completely blank and plain, pale liquid, water droplets.
+12. A small white side dish of yellow pickled radish cubes.
+```
+
+---
+
+## 프롬프트 6 — 추가 손님 4명 시트
+
+```
+Here is the art style to match (attached). Produce a new sheet in exactly the
+same style: same thick clean outlines, same bold flat colors, same soft cel
+shading, same head size and body proportions, same three-quarter front view
+from a slightly elevated angle.
+
+A single 1024x1024 sprite sheet on a fully transparent background.
+
+Arrange exactly 4 characters in an evenly spaced 2x2 grid. Each character is
+a full-body standing pose, feet visible, centered in its own cell with equal
+margins. They must be the same scale as each other and the same scale as the
+attached sheet. Absolutely no text, no letters, no numbers, no labels, no
+background, no ground shadows, no frames.
+
+Row 1
+1. A small Korean child about six years old, caught mid-run with one leg
+   forward and arms out for balance, bright sky-blue t-shirt, shorts, messy
+   hair, wide open laughing mouth, full of energy.
+2. A pregnant Korean woman in her early thirties, visible round belly, soft
+   dusty-pink maternity dress, one hand resting on her belly, hair in a low
+   bun, calm gentle smile.
+
+Row 2
+3. An elderly Korean grandfather, slightly stooped, thin white hair, a short
+   sage-green jacket over a shirt, holding a wooden walking cane in one hand,
+   kind weathered face.
+4. A Korean Buddhist monk, shaved head, loose traditional grey-and-ochre robe
+   with one shoulder draped, hands clasped calmly in front, serene expression.
+```
+
+---
+
+## 프롬프트 7 — 새 조리대 4종
+
+```
+Here is the art style to match (attached). Produce a new sheet in exactly the
+same style as the attached equipment: same thick clean outlines, same bold
+flat colors, same soft cel shading, same three-quarter view from a slightly
+elevated angle, same scale.
+
+A single 1024x1024 sprite sheet on a fully transparent background.
+
+Arrange 4 pieces of commercial kitchen equipment in an evenly spaced 2x2 grid,
+each centered in its own cell with equal margins and consistent scale.
+Absolutely no text, no letters, no numbers, no labels, no background.
+
+Row 1
+1. A stainless steel stock pot station: a wide steel pot of simmering broth
+   set into a steel counter unit, blue gas flame visible beneath, light steam
+   rising from the pot.
+2. A commercial deep fryer station: a steel counter unit with a rectangular
+   vat of golden oil set into the top, a wire frying basket with a long
+   handle hooked on the rim.
+
+Row 2
+3. A steamer station: a steel counter unit with two stacked round bamboo
+   steamer baskets on top, lids on, steam escaping from the seams.
+4. A glass-front drinks fridge, upright, with three shelves of plain unlabeled
+   bottles inside, lit with a cool blue glow.
+```
+
+---
+
+## 프롬프트 8 — 새 가게 배경 (현대적·1인석 포함)
+
+```
+A 16:9 illustration of the inside of a small modern Korean snack bar, seen
+from a slightly elevated three-quarter angle, as a background plate for a 2D
+top-down cooking management game.
+
+Flat vector cartoon style matching a mobile game: thick clean outlines, bold
+flat colors, soft cel shading. Bright, clean and contemporary — NOT retro,
+NOT old-fashioned. Think a well-designed new cafe-style eatery: warm pale oak
+wood, off-white walls, large pale matte floor tiles, slim black metal accents,
+simple modern pendant lights hanging over the floor, a few green plants.
+Soft natural daylight.
+
+Composition:
+- Along the top third, a clean stainless steel kitchen counter run against an
+  off-white tiled wall, with slim open shelving above it.
+- Along the LEFT wall, a narrow wood-topped bar counter for solo diners,
+  running vertically down the left edge, with three slim stools tucked under
+  it. Leave the stools and counter clearly visible.
+- The entrance is at the lower right edge: a modern glass door with a slim
+  black frame, daylight coming through.
+- The whole middle and lower-right floor area is open, empty pale tile.
+
+Leave that open floor completely clear — no tables, no chairs, no people, no
+clutter — because the game draws furniture and characters on top of it.
+
+Absolutely no text, no letters, no numbers, no signage lettering, no people.
+```
+
+---
+
+## 프롬프트 9 — 사장 6종과 알바생 6종
+
+```
+Here is the art style to match (attached). Produce a new sheet in exactly the
+same style: same thick clean outlines, same bold flat colors, same soft cel
+shading, same head size and body proportions, same three-quarter front view
+from a slightly elevated angle, same scale.
+
+A single 1024x1024 sprite sheet on a fully transparent background.
+
+Arrange exactly 12 characters in an evenly spaced 4x3 grid. Each is a
+full-body standing idle pose, arms slightly away from the body, feet visible,
+centered in its own cell with equal margins, all at the same scale as each
+other and as the attached sheet. Absolutely no text, no letters, no numbers,
+no labels, no background, no ground shadows, no frames.
+
+Rows 1 and 2 are the shop owner, six versions of the same role. Every one of
+them wears a clean white apron over their clothes with the sleeves rolled up,
+and has a towel over one shoulder. Confident, welcoming, ready to work.
+
+Row 1
+1. A Korean man in his late twenties, short tidy dark hair, red shirt under
+   the apron, bright eager smile.
+2. A Korean woman in her late twenties, dark hair in a high ponytail, teal
+   shirt under the apron, bright eager smile.
+3. A Korean man in his forties, slightly heavier build, short hair, navy
+   shirt under the apron, calm assured expression.
+4. A Korean woman in her forties, shoulder-length hair tied back, mustard
+   shirt under the apron, warm confident expression.
+
+Row 2
+5. A Korean man in his sixties, grey hair, slight stoop, olive shirt under
+   the apron, kind weathered face.
+6. A Korean woman in her sixties, grey hair in a neat low bun, plum shirt
+   under the apron, kind weathered face.
+
+Rows 3 is part-time staff. They wear a plain short apron over everyday
+clothes, no towel, and each is holding or carrying something light: a serving
+tray, a cloth, or nothing at all.
+
+Row 3
+7.  A Korean man about twenty, tall and lanky, messy hair, bright yellow
+    t-shirt under a short apron, holding a round serving tray.
+8.  A Korean woman about twenty, hair in a high ponytail, mint t-shirt under
+    a short apron, holding a small notepad.
+9.  A Korean man about twenty-five, stocky, short cropped hair, grey t-shirt
+    under a short apron, carrying a stack of two plates.
+10. A Korean woman about twenty-five, short bob haircut, lavender t-shirt
+    under a short apron, wiping her hands on a cloth.
+11. A Korean man in his thirties, glasses, neat hair, light blue shirt under
+    a short apron, arms relaxed at his sides.
+12. A Korean woman in his thirties, hair clipped back, coral t-shirt under a
+    short apron, one hand raised in a small wave.
+```
+
+---
+
+## 파일 이름
+
+받으신 뒤 `web-games/bunsik/assets/` 에 이 이름으로 넣어주세요.
+
+| 프롬프트 | 파일 이름 |
+|---|---|
+| 5 | `sheet-food-2.png` |
+| 6 | `sheet-characters-2.png` |
+| 7 | `sheet-stations.png` |
+| 8 | `bg-shop.png` (기존 것을 덮어쓰기) |
+| 9 | `sheet-crew.png` |
+
+---
+
+## 프롬프트 10 — 표정 시트 (기쁨 / 화남)
+
+캐릭터 한 명당 걷기 프레임을 따로 뽑으면 ChatGPT가 같은 인물을 일관되게 못 그립니다. 그래서 **걷기는 코드로 처리하고, 표정만 시트를 통째로 다시 받습니다.** 아래 프롬프트를 **두 번** 돌리되, 대괄호 부분만 바꿔주세요. 둘 다 **1차 캐릭터 시트를 반드시 첨부**해야 합니다.
+
+```
+Here is a character sheet (attached). Redraw this exact same sheet, with the
+same 16 characters in the same 4x4 order, the same clothes, the same hair, the
+same body proportions, the same poses, the same scale and the same positions
+in the grid.
+
+Change one thing only: every character's FACIAL EXPRESSION.
+
+Make every one of them [기쁨: visibly delighted — bright open smile, raised
+cheeks, happy curved eyes, eyebrows lifted] [화남: visibly annoyed — frowning,
+lowered eyebrows drawn together, flat or downturned mouth, impatient eyes].
+
+Keep it friendly and comic, never frightening or cruel — this is a cheerful
+mobile game.
+
+Same 1024x1024 size, same fully transparent background, same flat vector
+cartoon style with thick clean outlines and soft cel shading. Absolutely no
+text, no letters, no numbers, no background, no ground shadows.
+```
+
+받으시면 `sheet-characters-happy.png` / `sheet-characters-cross.png` 로 `assets/`에 넣어주세요.

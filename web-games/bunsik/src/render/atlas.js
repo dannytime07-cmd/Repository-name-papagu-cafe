@@ -1,0 +1,88 @@
+// Drawing from the sheets.
+//
+// The sheets are loaded once at boot and drawn from directly: no slicing into
+// separate images, no canvas copies, so there is one decode and one upload to
+// the GPU for all sixteen drawings on a sheet.
+//
+// Nothing here ever blocks the game. Until a sheet has loaded, and for good if
+// it fails to load at all, `ready` stays false and the caller falls back to
+// drawing the shape version, so the shop is always playable.
+
+import { SHEET_FILES, BACKGROUND_FILE } from '../data/sprites.js';
+
+const sheets = {};
+
+export const BACKGROUND = 'background';
+
+export function loadSheets() {
+  if (typeof Image === 'undefined') return;        // headless tests
+  const files = { ...SHEET_FILES, [BACKGROUND]: BACKGROUND_FILE };
+  for (const [name, file] of Object.entries(files)) {
+    const entry = { img: new Image(), ok: false };
+    entry.img.onload = () => { entry.ok = true; };
+    entry.img.decoding = 'async';
+    // Resolved against this module, so the game still works from a subfolder.
+    entry.img.src = new URL(`../../assets/${file}`, import.meta.url).href;
+    sheets[name] = entry;
+  }
+}
+
+export function ready(name) {
+  const s = sheets[name];
+  return !!(s && s.ok);
+}
+
+export function allReady() {
+  return Object.keys(SHEET_FILES).every(ready);
+}
+
+// (x, y) is the bottom centre of the drawing for 'feet', its middle for
+// 'center'. `scale` is the sheet's own scale, shared by every drawing on it.
+//
+// Everything is scaled and rotated about (x, y), which for a person is the
+// floor under their feet. That is what makes squashing read as weight landing
+// on the ground rather than the whole body shrinking.
+//
+// `turn` replaces `flip` when a character is in the middle of turning round:
+// it runs from 1 to -1, so the drawing narrows to nothing and opens out the
+// other way instead of snapping.
+export function drawSprite(ctx, name, frame, x, y, scale, opts = {}) {
+  const s = sheets[name];
+  if (!s || !s.ok || !frame) return false;
+
+  const [fx, fy, fw, fh] = frame;
+  const w = fw * scale;
+  const h = fh * scale;
+  const dx = -w / 2;
+
+  // Sitting down: only the top of the drawing is used, and the cut lands on
+  // (x, y). The legs are not hidden by the table so much as never drawn,
+  // which works whatever the table happens to be.
+  const keep = opts.crop === undefined ? 1 : opts.crop;
+  const useH = fh * keep;
+  const drawH = h * keep;
+
+  const facing = opts.turn !== undefined ? opts.turn : (opts.flip ? -1 : 1);
+  const sx = facing * (opts.sx === undefined ? 1 : opts.sx);
+  const sy = opts.sy === undefined ? 1 : opts.sy;
+  if (sx === 0) return true;                      // edge-on mid-turn
+
+  ctx.save();
+  ctx.translate(x, y);
+  if (opts.tilt) ctx.rotate(opts.tilt);
+  if (sx !== 1 || sy !== 1) ctx.scale(sx, sy);
+  if (opts.alpha !== undefined) ctx.globalAlpha = opts.alpha;
+  const dy = opts.anchor === 'center' ? -drawH / 2 : -drawH;
+  ctx.drawImage(s.img, fx, fy, fw, useH, dx, dy, w, drawH);
+  ctx.restore();
+  return true;
+}
+
+// The painted shop, stretched over the whole world. Returns false until it
+// has loaded, so the drawn floor can stand in meanwhile.
+export function drawBackground(ctx, w, h) {
+  const s = sheets[BACKGROUND];
+  if (!s || !s.ok) return false;
+  ctx.drawImage(s.img, 0, 0, w, h);
+  return true;
+}

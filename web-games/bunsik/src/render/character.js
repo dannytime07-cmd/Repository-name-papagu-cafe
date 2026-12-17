@@ -1,7 +1,16 @@
-// Parts-based character renderer. Every look is generated from a seed, so a
-// large cast of people costs no art assets and no download size.
+// Drawing the people.
+//
+// Each customer type names a drawing on the character sheet. When the sheet is
+// there, that is what gets drawn. When it is not — still loading, failed to
+// load, or a type with no drawing yet — the character is assembled from shapes
+// instead, out of a seeded set of parts, so the shop is never empty-handed and
+// a new customer type can be added before any art exists for it.
 
 import { circle, fillRound, groundShadow, hash01, pick } from './draw.js';
+import { ready, drawSprite } from './atlas.js';
+import {
+  PEOPLE, FOOD, CHARACTER_SHEET, CHARACTER_HEIGHT, MOOD_SHEETS,
+} from '../data/sprites.js';
 
 const SKIN   = ['#f6cda6', '#edb584', '#d49a68', '#b07545', '#8d5a33'];
 const HAIR   = ['#231a16', '#3b2a1e', '#574033', '#1b1b20', '#6d4f2c', '#8a6a44'];
@@ -21,14 +30,20 @@ export function makeLook(seed, overrides = {}) {
     glasses: hash01(seed, 7) < 0.22,
     accessory: null,   // 'phone' | 'helmet' | 'backpack' | 'sunhat' | 'bag' | 'cane'
     pose: null,        // 'crossed' | 'phone'
+    sprite: null,      // a key in CHARACTER_FRAMES; drawn instead of the shapes
     ...overrides,
   };
 }
 
-// c: { x, y, look, facing, walkT, carry, apron }
+// c: { x, y, look, facing, turn, walkT, moving, pop, mood, carry, apron }
 // (x, y) is the character's feet.
 export function drawCharacter(ctx, c) {
   const L = c.look;
+  const art = L.sprite && PEOPLE[L.sprite];
+  if (art && ready(art.sheet)) {
+    drawDrawnCharacter(ctx, c, art);
+    return;
+  }
   const bodyW = 26 * L.build;
   const bodyH = 40 * L.height;
   const headR = 13 * L.height;
@@ -135,6 +150,99 @@ export function drawCharacter(ctx, c) {
   if (c.carry) drawCarried(ctx, c.carry, c.x, armY + 16);
 }
 
+// How a still drawing is made to move.
+//
+// One picture cannot swing its own legs, so the weight is animated instead.
+// A walk is two footfalls per stride: the body rises and stretches between
+// them and drops and squashes as each foot lands, leaning into the step. That
+// reads as walking even though the legs never move, and it costs no art.
+//
+// Standing still is not frozen: the body breathes, and sways a little. The
+// difference between a shop of statues and a shop of people is mostly this.
+export function poseOf(c) {
+  const t = c.walkT || 0;
+  let pose;
+
+  if (c.moving) {
+    const step = Math.sin(t * 9.2);
+    const airborne = Math.abs(step);          // 1 mid-stride, 0 as a foot lands
+    const squash = (1 - airborne) * 0.075;
+    pose = {
+      lift: airborne * 3.4,
+      sway: step * 1.7,
+      tilt: step * 0.042,
+      sx: 1 + squash * 0.85,
+      sy: 1 - squash,
+    };
+  } else {
+    const breath = Math.sin(t * 2);
+    pose = {
+      lift: 0,
+      sway: Math.sin(t * 0.6) * 0.5,
+      tilt: Math.sin(t * 0.47) * 0.01,
+      sx: 1 - breath * 0.008,
+      sy: 1 + breath * 0.013,
+    };
+  }
+
+  // A reaction: a plate arriving, a bill paid, giving up and walking out. It
+  // decays in the simulation, so the same pop works for any of them.
+  const pop = c.pop || 0;
+  if (pop > 0) {
+    pose.lift += pop * 5;
+    pose.sx *= 1 - pop * 0.06;
+    pose.sy *= 1 + pop * 0.13;
+  }
+  return pose;
+}
+
+// How much of a person is drawn once they sit down. The rest is not hidden
+// behind the furniture, it is never drawn: that works whatever they are
+// sitting at, a table or the bar along the wall.
+const SEATED_CROP = 0.64;
+
+function seatedPose(c) {
+  const breath = Math.sin((c.walkT || 0) * 2.2);
+  return {
+    lift: 0,
+    sway: Math.sin((c.walkT || 0) * 0.5) * 0.4,
+    tilt: Math.sin((c.walkT || 0) * 0.4) * 0.008,
+    sx: 1 - breath * 0.007,
+    sy: 1 + breath * 0.011,
+  };
+}
+
+function drawDrawnCharacter(ctx, c, art) {
+  const pose = c.seated ? seatedPose(c) : poseOf(c);
+  const turn = c.turn === undefined ? (c.facing === -1 ? -1 : 1) : c.turn;
+  const sheet = moodSheetFor(c, art);
+
+  // Sitting people have no feet on show, so no shadow under them either.
+  if (!c.seated) {
+    groundShadow(ctx, c.x, c.y + 2, 17 - pose.lift * 0.9, 6.5 - pose.lift * 0.3);
+  }
+
+  drawSprite(ctx, sheet, art.frame, c.x + pose.sway, c.y - pose.lift, art.scale, {
+    turn, tilt: pose.tilt, sx: pose.sx, sy: pose.sy,
+    crop: c.seated ? SEATED_CROP : undefined,
+  });
+
+  if (c.carry) {
+    // Held out in front, and lagging behind the body: the hands catch up.
+    const hands = c.y - CHARACTER_HEIGHT * 0.52 - pose.lift * 1.35;
+    drawCarried(ctx, c.carry, c.x + pose.sway + turn * 7, hands);
+  }
+}
+
+// A mood sheet is the same cast redrawn with a different face, so it only
+// applies to the cast it redraws. Anyone from another sheet, and everyone
+// while the file is missing or still loading, keeps their ordinary face.
+function moodSheetFor(c, art) {
+  if (!c.mood || art.sheet !== CHARACTER_SHEET) return art.sheet;
+  const mood = MOOD_SHEETS[c.mood];
+  return mood && ready(mood) ? mood : art.sheet;
+}
+
 function drawAccessory(ctx, L, x, headY, headR, bodyY, bodyH, bodyW) {
   switch (L.accessory) {
     case 'helmet':
@@ -177,6 +285,11 @@ function drawAccessory(ctx, L, x, headY, headR, bodyY, bodyH, bodyW) {
 
 export function drawCarried(ctx, carry, x, y) {
   if (carry.kind === 'ingredient') {
+    const art = FOOD[carry.id];
+    if (art && ready(art.sheet)) {
+      drawSprite(ctx, art.sheet, art.frame, x, y, art.scale * 0.62, { anchor: 'center' });
+      return;
+    }
     fillRound(ctx, x - 13, y - 9, 26, 17, 5, '#cfd6dd');
     for (let i = 0; i < 3; i++) {
       fillRound(ctx, x - 9 + i * 7, y - 13, 5, 10, 2.5, '#f7f1e3');
@@ -187,6 +300,12 @@ export function drawCarried(ctx, carry, x, y) {
 }
 
 export function drawDish(ctx, x, y, dish, scale = 1) {
+  const art = dish.sprite && FOOD[dish.sprite];
+  if (art && ready(art.sheet)) {
+    groundShadow(ctx, x, y + 6 * scale, 15 * scale, 4 * scale, 0.18);
+    drawSprite(ctx, art.sheet, art.frame, x, y, art.scale * scale, { anchor: 'center' });
+    return;
+  }
   ctx.save();
   ctx.translate(x, y);
   ctx.scale(scale, scale);
@@ -235,5 +354,5 @@ export function drawRobot(ctx, r) {
   ctx.arc(r.x + 5 + (r.facing === -1 ? -1 : 1), y - 68, eye, 0, Math.PI * 2);
   ctx.fill();
 
-  if (r.carry) drawDish(ctx, r.x, y - 58, r.carry.dish, 0.95);
+  if (r.carry) drawDish(ctx, r.x, y - 60, r.carry.dish, 0.9);
 }

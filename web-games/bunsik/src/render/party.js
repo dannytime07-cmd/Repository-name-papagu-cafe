@@ -6,6 +6,24 @@ import { bubble, meter, text, circle } from './draw.js';
 import { TEMPERS } from '../data/customers.js';
 import { MENU } from '../data/menu.js';
 
+// Once they have a seat and have stopped walking, they are sitting in it.
+// A restless child never is, which is the point of them.
+const SEATED_STATES = new Set(['awaiting_order', 'waiting', 'eating', 'billing']);
+
+function isSeated(p) {
+  return p.seatKeys.length > 0 && SEATED_STATES.has(p.state) && !p.type.restless;
+}
+
+// How somebody is feeling, which picks the face they are drawn with. Read
+// from what is already true about them rather than stored, so it is never out
+// of step with what the player can see.
+function moodOf(p) {
+  if (p.angry) return 'cross';
+  if (p.flash > 0 || p.state === 'eating') return 'happy';
+  if (p.patience / p.type.patience < 0.3) return 'cross';
+  return null;
+}
+
 // One person of a party. Called from the depth-sorted pass so furniture and
 // people overlap correctly.
 export function drawMember(ctx, p, m) {
@@ -16,6 +34,7 @@ export function drawMember(ctx, p, m) {
 
   // Temper ring on the floor: who is easy and who is trouble, at a glance.
   ctx.save();
+  if (isSeated(p)) ctx.globalAlpha = 0.45;
   ctx.globalAlpha = 0.5;
   ctx.strokeStyle = ring;
   ctx.lineWidth = 3;
@@ -25,8 +44,12 @@ export function drawMember(ctx, p, m) {
   ctx.restore();
 
   drawCharacter(ctx, {
-    x: mx, y: my, look: m.look, facing: p.facing,
-    walkT: m.walkT, moving: p.moving, carry: null, apron: false,
+    x: mx, y: my, look: m.look,
+    facing: p.facing,
+    turn: m.turn === undefined ? p.facingVis : m.turn,
+    walkT: m.walkT, moving: m.moving, pop: p.pop, mood: moodOf(p),
+    seated: isSeated(p),
+    carry: null, apron: false,
   });
 }
 

@@ -1,6 +1,8 @@
 // Fixed world layout. The world is 1280x720 and the camera never moves, so
 // world coordinates and design coordinates are the same thing.
 
+import { MENU, STATION_IDS, dishesAt } from '../data/menu.js';
+
 export const WORLD_W = 1280;
 export const WORLD_H = 720;
 
@@ -10,8 +12,10 @@ export const TAKEAWAY = { x: 1090, y: 300 };
 // Self-order screen, just inside the door.
 export const KIOSK = { x: 1110, y: 598 };
 
-const TABLE_X = [250, 470, 690, 910];
-const TABLE_Y = 500;
+// Placed against the painted shop: the wall bar takes the left edge, so the
+// tables start clear of it.
+const TABLE_X = [330, 540, 750, 960];
+const TABLE_Y = 505;
 
 export const TABLES = TABLE_X.map((x, i) => ({
   id: i,
@@ -24,7 +28,65 @@ export const TABLES = TABLE_X.map((x, i) => ({
   ],
 }));
 
-export const TOTAL_SEATS = TABLES.reduce((n, t) => n + t.seats.length, 0);
+// The bar along the left wall: single seats, for people who came on their own.
+// They run down the wall and lean in slightly as they go, following the
+// perspective the shop is painted in.
+export const BAR = {
+  id: 'bar',
+  seats: [
+    { x: 136, y: 396 },
+    { x: 113, y: 504 },
+    { x: 89, y: 608 },
+  ],
+};
+
+export const TOTAL_SEATS =
+  TABLES.reduce((n, t) => n + t.seats.length, 0) + BAR.seats.length;
+
+// --- the kitchen ----------------------------------------------------------
+//
+// Worked out from the menu rather than written down, so adding a dish moves
+// the counter along instead of landing a bin on top of another one. Each
+// station keeps its own ingredients directly behind it: you pick up where you
+// are about to cook, and a busy station is visibly a busy stretch of counter.
+
+const STATION_Y = 282;
+const BIN_Y = 202;
+const BIN_GAP = 56;
+const STATION_MIN_W = 104;
+const STATION_GAP = 22;
+const COUNTER_LEFT = 212;
+const COUNTER_RIGHT = 1140;
+
+function layOutKitchen() {
+  const groups = STATION_IDS.map((id) => {
+    const dishes = dishesAt(id);
+    return { id, dishes, width: Math.max(STATION_MIN_W, dishes.length * BIN_GAP) };
+  });
+
+  const total = groups.reduce((w, g) => w + g.width, 0) + STATION_GAP * (groups.length - 1);
+  let x = (COUNTER_LEFT + COUNTER_RIGHT) / 2 - total / 2;
+
+  const stations = [];
+  const bins = [];
+  for (const g of groups) {
+    const centre = x + g.width / 2;
+    stations.push({ id: g.id, x: Math.round(centre), y: STATION_Y });
+    g.dishes.forEach((dishId, i) => {
+      const offset = (i - (g.dishes.length - 1) / 2) * BIN_GAP;
+      bins.push({
+        ingredient: MENU[dishId].ingredient,
+        dish: dishId,
+        x: Math.round(centre + offset),
+        y: BIN_Y,
+      });
+    });
+    x += g.width + STATION_GAP;
+  }
+  return { stations, bins };
+}
+
+export const KITCHEN_LAYOUT = layOutKitchen();
 
 // People take the nearest free table to the door, not the far corner, so they
 // stop crossing the whole shop and burning their own patience on the walk.
@@ -38,8 +100,33 @@ export function openTables(tableCount = TABLES.length) {
   return TABLES_BY_DOOR.slice(0, tableCount);
 }
 
-// Finds a table with enough free seats for a party of `size`.
-export function claimSeats(occupancy, size, tableCount = TABLES.length) {
+export function openBarSeats(barCount = BAR.seats.length) {
+  return BAR.seats.slice(0, barCount);
+}
+
+const fromDoor = (s) => Math.hypot(s.x - ENTRANCE.x, s.y - ENTRANCE.y);
+
+// Finds somewhere for a party of `size` to sit.
+//
+// Somebody on their own takes whichever single seat is nearest the door,
+// bar or table. The bar is along the far wall, so in practice it fills up
+// once the tables are taken — which is what it is for: a shop with a bar
+// turns fewer people away without giving up a table to a lone diner.
+export function claimSeats(occupancy, size, tableCount = TABLES.length,
+                           barCount = BAR.seats.length) {
+  if (size === 1) {
+    let best = null;
+    const consider = (key, seat) => {
+      if (occupancy.has(key)) return;
+      const d = fromDoor(seat);
+      if (!best || d < best.d) best = { key, d };
+    };
+    for (const t of openTables(tableCount)) {
+      t.seats.forEach((seat, i) => consider(`${t.id}:${i}`, seat));
+    }
+    BAR.seats.slice(0, barCount).forEach((seat, i) => consider(`bar:${i}`, seat));
+    if (best) return [best.key];
+  }
   for (const table of openTables(tableCount)) {
     const free = table.seats
       .map((_, i) => `${table.id}:${i}`)
@@ -53,6 +140,7 @@ export function claimSeats(occupancy, size, tableCount = TABLES.length) {
 }
 
 export function seatPos(key) {
-  const [t, s] = key.split(':').map(Number);
-  return TABLES[t].seats[s];
+  const [t, i] = key.split(':');
+  if (t === 'bar') return BAR.seats[Number(i)];
+  return TABLES[Number(t)].seats[Number(i)];
 }
