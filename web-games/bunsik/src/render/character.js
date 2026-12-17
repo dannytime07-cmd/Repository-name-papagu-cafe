@@ -207,6 +207,14 @@ export function poseOf(c) {
 // behind the furniture, it is never drawn: that works whatever they are
 // sitting at, a table or the bar along the wall.
 const SEATED_CROP = 0.64;
+// Cutting the drawing off at the seat left people hovering just above it,
+// because a seat is a disc seen from in front and above: its middle is where
+// somebody's weight goes, and the front lip belongs in front of them. Dropping
+// the cut this far puts the body into the seat instead of on top of it.
+// A painted bar stool is a wide disc; a body has to come down into it before
+// it reads as sitting rather than standing behind it. The chair at a table is
+// a fraction of that size, and the same drop would bury it.
+const SEAT_SINK = { bar: 14, table: 6 };
 
 function seatedPose(c) {
   const breath = Math.sin((c.walkT || 0) * 2.2);
@@ -229,14 +237,15 @@ function drawDrawnCharacter(ctx, c, baseArt) {
     groundShadow(ctx, c.x, c.y + 2, 17 - pose.lift * 0.9, 6.5 - pose.lift * 0.3);
   }
 
-  drawSprite(ctx, art.sheet, art.frame, c.x + pose.sway, c.y - pose.lift, art.scale, {
+  const sit = c.seated ? (SEAT_SINK[c.seatKind] || SEAT_SINK.table) : 0;
+  drawSprite(ctx, art.sheet, art.frame, c.x + pose.sway, c.y - pose.lift + sit, art.scale, {
     turn, tilt: pose.tilt, sx: pose.sx, sy: pose.sy,
     crop: c.seated ? SEATED_CROP : undefined,
   });
 
   if (c.carry) {
     // Held out in front, and lagging behind the body: the hands catch up.
-    const hands = c.y - CHARACTER_HEIGHT * 0.52 - pose.lift * 1.35;
+    const hands = c.y - CHARACTER_HEIGHT * 0.52 - pose.lift * 1.35 + sit;
     drawCarried(ctx, c.carry, c.x + pose.sway + turn * 7, hands);
   }
 }

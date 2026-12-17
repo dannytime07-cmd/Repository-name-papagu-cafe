@@ -12,7 +12,9 @@ export const SHOP_LOOKS = {
     stationY: 282,
     binY: 202,
     backWall: 215,
-    bar: [{ x: 136, y: 396 }, { x: 113, y: 504 }, { x: 89, y: 608 }],
+    // Its bar was rebuilt at sitting height; the stools moved a little when it
+    // was, so these were measured again off the new picture.
+    bar: [{ x: 153, y: 412 }, { x: 120, y: 514 }, { x: 86, y: 622 }],
   },
   wood: {
     id: 'wood',

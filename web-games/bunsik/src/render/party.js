@@ -64,6 +64,7 @@ export function drawMember(ctx, p, m) {
     turn: m.turn === undefined ? p.facingVis : m.turn,
     walkT: m.walkT, moving: m.moving, pop: p.pop, mood: moodOf(p),
     seated: isSeated(p),
+    seatKind: m.seatKind,
     carry: null, apron: false,
   });
 }

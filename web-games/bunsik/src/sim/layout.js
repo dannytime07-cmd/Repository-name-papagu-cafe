@@ -151,3 +151,10 @@ export function seatPos(key) {
   if (t === 'bar') return BAR.seats[Number(i)];
   return TABLES[Number(t)].seats[Number(i)];
 }
+
+// The bar's stools are painted into the shop, big and close to the camera;
+// a table's chair is a small drawing the game puts down itself. Somebody
+// sitting has to settle into whichever of the two it is.
+export function seatKind(key) {
+  return key.split(':')[0] === 'bar' ? 'bar' : 'table';
+}

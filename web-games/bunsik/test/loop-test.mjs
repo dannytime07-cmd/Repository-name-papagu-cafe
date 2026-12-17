@@ -33,7 +33,7 @@ import { SHOP_SIZES } from '../src/data/shops.js';
 import { SHOP_LOOKS, LOOK_IDS, DEFAULT_LOOK, shopLook } from '../src/data/looks.js';
 import { REACH, tendedBy, aloneRate, needsTending } from '../src/sim/kitchen.js';
 import { dishesAt } from '../src/data/menu.js';
-import { useLook, KITCHEN_LAYOUT } from '../src/sim/layout.js';
+import { useLook, KITCHEN_LAYOUT, seatKind } from '../src/sim/layout.js';
 import { WORLD_H } from '../src/sim/layout.js';
 import { createHelpers, updateHelpers } from '../src/sim/helper.js';
 import { UPGRADE_IDS } from '../src/data/upgrades.js';
@@ -858,6 +858,11 @@ function fullService(w, p) {
   }
   check('an unknown room falls back rather than breaking',
     shopLook('nonsense').id === DEFAULT_LOOK);
+
+  // A seat is a bar stool or a chair, and a body settles into each of them
+  // by a different amount, so the two have to stay tellable apart.
+  check('a bar stool is known for one', seatKind('bar:0') === 'bar');
+  check('and a chair at a table for the other', seatKind('2:1') === 'table');
 
   // You have to be able to reach the ingredients without walking through the
   // cabinets to get at them.

@@ -10,7 +10,7 @@
 import { CUSTOMER_TYPES, rollCustomerType, canServe } from '../data/customers.js';
 import { MENU } from '../data/menu.js';
 import { makeLook } from '../render/character.js';
-import { ENTRANCE, EXIT, TAKEAWAY, KIOSK, claimSeats, seatPos } from './layout.js';
+import { ENTRANCE, EXIT, TAKEAWAY, KIOSK, claimSeats, seatPos, seatKind } from './layout.js';
 import {
   roomPressureFor, settleBill, registerWalkout, registerUnpaid,
 } from './economy.js';
@@ -121,6 +121,7 @@ function layoutMembers(p) {
       const s = seatPos(key);
       p.members[i].baseOx = s.x - p.x;
       p.members[i].baseOy = s.y - p.y;
+      p.members[i].seatKind = seatKind(key);
     });
   } else {
     p.members.forEach((m, i) => { m.baseOx = i * 34; m.baseOy = 0; });
