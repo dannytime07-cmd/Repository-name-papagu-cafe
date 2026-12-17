@@ -21,6 +21,17 @@
         "web-games/bunsik"
       ],
       "port": 8777
+    },
+    {
+      "name": "bunsik-as-published",
+      "runtimeExecutable": "python",
+      "runtimeArgs": [
+        "web-games/bunsik/dev-server.py",
+        "8778",
+        "."
+      ],
+      "port": 8778,
+      "url": "http://localhost:8778"
     }
   ]
 }
