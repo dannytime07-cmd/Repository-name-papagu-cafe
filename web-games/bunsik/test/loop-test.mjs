@@ -25,7 +25,11 @@ import { OWNER_CHOICES } from '../src/data/sprites.js';
 import { setLang, getLang, say, nameOf, hintOf } from '../src/i18n.js';
 import { moodOf } from '../src/render/party.js';
 import { MOOD_ART, PEOPLE } from '../src/data/sprites.js';
-import { hitStart, OPEN_BUTTON, ownerRect, sizeRect } from '../src/render/start.js';
+import {
+  hitStart, OPEN_BUTTON, ownerRect, sizeRect,
+  settle, inHandOf, fixedCostOf, canAfford, upfrontOf, opsRect,
+} from '../src/render/start.js';
+import { SHOP_SIZES } from '../src/data/shops.js';
 import { WORLD_H } from '../src/sim/layout.js';
 import { createHelpers, updateHelpers } from '../src/sim/helper.js';
 import { UPGRADE_IDS } from '../src/data/upgrades.js';
@@ -664,12 +668,30 @@ function fullService(w, p) {
   const s = sizeRect(0);
   check('a size card picks that size', hitStart(s.x + 5, s.y + 5).size === SHOP_SIZE_IDS[0]);
   check('empty space picks nothing', hitStart(4, WORLD_H - 4) === null);
-  // Nothing may overlap the one button that has to work.
-  const clash = [0, 1, 2].some((i) => {
-    const r = sizeRect(i);
-    return r.y + r.h > OPEN_BUTTON.y;
-  });
-  check('no card sits on top of the open button', !clash);
+  const setup = {
+    lang: 'en', owner: OWNER_CHOICES[0], size: 'mid',
+    staff: 0, order: 'inperson', pay: 'inperson',
+  };
+  const crew = opsRect(0, 1, 2);
+  check('an operating pill picks that option',
+    hitStart(crew.x + 4, crew.y + 4, setup).staff === 1);
+  check('one you cannot pay for is refused, not applied',
+    hitStart(opsRect(1, 1, 2).x + 4, opsRect(1, 1, 2).y + 4,
+      { ...setup, size: 'large' }).refused === true);
+
+  // The screen is only useful if every row of it is on the screen and none of
+  // it covers the one button that has to work.
+  const rows = [
+    ...[0, 1, 2, 3, 4, 5].map(ownerRect),
+    ...[0, 1, 2].map(sizeRect),
+    ...[0, 1, 2].map((g) => opsRect(g, 0, 2)),
+  ];
+  check('every row is clear of the open button',
+    rows.every((r) => r.y + r.h <= OPEN_BUTTON.y));
+  check('and the button itself is on the screen',
+    OPEN_BUTTON.y + OPEN_BUTTON.h <= WORLD_H);
+  check('nothing runs off the sides',
+    rows.every((r) => r.x >= 0 && r.x + r.w <= 1280));
 }
 
 // --- 28. the face a customer is wearing -----------------------------------
@@ -715,6 +737,46 @@ function fullService(w, p) {
         return Math.abs(f.frame[3] * f.scale - drawn) < 0.5;
       });
     }));
+}
+
+// --- 29. setting the shop up costs what it costs --------------------------
+{
+  const plain = {
+    lang: 'en', owner: OWNER_CHOICES[0], size: 'small',
+    staff: 0, order: 'inperson', pay: 'inperson',
+  };
+  const small = SHOP_SIZES.small;
+
+  check('an unequipped shop spends nothing up front', upfrontOf(plain) === 0);
+  check('and starts with everything it was given',
+    inHandOf(plain) === small.startingMoney);
+  check('its only daily cost is the rent', fixedCostOf(plain) === small.dailyRent);
+
+  const hired = { ...plain, staff: 1 };
+  check('hiring costs money today', inHandOf(hired) === small.startingMoney - STAFF.hireCost);
+  check('and every day after', fixedCostOf(hired) === small.dailyRent + STAFF.dailyWage);
+
+  const kiosk = { ...plain, order: 'kiosk' };
+  check('a kiosk costs money today',
+    inHandOf(kiosk) === small.startingMoney - ORDER_MODES.kiosk.cost);
+  // That is the whole trade: the machine is paid for once, a person every day.
+  check('but nothing every day after', fixedCostOf(kiosk) === small.dailyRent);
+
+  // A shop with no money left cannot be set up with anything more.
+  const broke = { ...plain, size: 'large', order: 'kiosk' };
+  check('a large shop cannot afford a second kiosk',
+    canAfford(broke, { pay: 'kiosk' }) === false);
+  check('and the setup it has is still payable', inHandOf(settle(broke)) >= 0);
+
+  // Moving to a smaller shop must never leave a bill that cannot be paid.
+  const squeezed = settle({ ...plain, size: 'small', staff: 3, order: 'kiosk', pay: 'kiosk' });
+  check('a small shop drops what it cannot hold or pay for',
+    squeezed.staff <= SHOP_SIZES.small.staffMax && inHandOf(squeezed) >= 0,
+    `staff ${squeezed.staff}, in hand ${inHandOf(squeezed)}`);
+
+  // Every shop must be openable with no setup at all, or the size is a trap.
+  check('every shop can be opened as it comes',
+    Object.keys(SHOP_SIZES).every((id) => inHandOf({ ...plain, size: id }) > 0));
 }
 
 console.log(failures === 0 ? '\nALL PASS' : `\n${failures} FAILED`);

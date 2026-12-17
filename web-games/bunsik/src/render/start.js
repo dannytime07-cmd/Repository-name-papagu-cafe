@@ -5,23 +5,32 @@
 // presses it: the portal asks that a new player reach gameplay in at most one
 // click, and a menu that must be filled in first would break that. The picks
 // are for the player who wants them.
+//
+// The money at the bottom is the point of the screen. Every choice above it
+// either takes cash out of your hand today or adds to what the shop costs
+// every morning, and the two numbers move while you choose, so the trade is
+// visible before anything is committed.
 
 import { fillRound, text } from './draw.js';
 import { drawCharacter, makeLook } from './character.js';
 import { drawBackground } from './atlas.js';
 import { OWNER_CHOICES } from '../data/sprites.js';
-import { SHOP_SIZE_IDS, SHOP_SIZES, seatsOf } from '../data/shops.js';
+import { SHOP_SIZE_IDS, SHOP_SIZES, shopSize, seatsOf } from '../data/shops.js';
+import { ORDER_MODES, PAY_MODES, STAFF } from '../data/operations.js';
 import { WORLD_W, WORLD_H } from '../sim/layout.js';
 import { say, nameOf, blurbOf, LANGS, LANG_LABELS } from '../i18n.js';
 
 const INK = '#2b2b33';
 const MUTED = '#8a8178';
+const FAINT = '#c3b9ab';
 const ACCENT = '#c0442f';
 
-const LANG = { w: 104, h: 34, y: 28, gap: 8, right: 26 };
-const OWNER = { w: 104, h: 126, gap: 13, y: 170 };
-const SIZE = { w: 300, h: 212, gap: 24, y: 352 };
-export const OPEN_BUTTON = { x: WORLD_W / 2 - 170, y: 606, w: 340, h: 62 };
+const LANG = { w: 104, h: 34, y: 24, gap: 8, right: 26 };
+const OWNER = { w: 96, h: 116, gap: 12, y: 116 };
+const SIZE = { w: 300, h: 186, gap: 24, y: 262 };
+const OPS = { w: 300, h: 92, gap: 24, y: 480 };
+const PILL = { h: 30, gap: 6 };
+export const OPEN_BUTTON = { x: WORLD_W / 2 - 170, y: 628, w: 340, h: 58 };
 
 const ownerLooks = OWNER_CHOICES.map((sprite, i) => makeLook(900 + i, { sprite }));
 
@@ -30,22 +39,100 @@ function row(count, w, gap) {
   return (i) => WORLD_W / 2 - total / 2 + i * (w + gap);
 }
 
-// The language pills sit out of the way in the corner; everything else is
-// centred, and the title needs the middle of the top to itself.
 const langX = (i) => WORLD_W - LANG.right - (LANGS.length - i) * (LANG.w + LANG.gap) + LANG.gap;
 const ownerX = row(OWNER_CHOICES.length, OWNER.w, OWNER.gap);
 const sizeX = row(SHOP_SIZE_IDS.length, SIZE.w, SIZE.gap);
+const opsX = row(3, OPS.w, OPS.gap);
 
 export function langRect(i) { return { x: langX(i), y: LANG.y, w: LANG.w, h: LANG.h }; }
 export function ownerRect(i) { return { x: ownerX(i), y: OWNER.y, w: OWNER.w, h: OWNER.h }; }
 export function sizeRect(i) { return { x: sizeX(i), y: SIZE.y, w: SIZE.w, h: SIZE.h }; }
+
+// --- what each operating choice costs -------------------------------------
+
+export function staffOptions(choice) {
+  const max = shopSize(choice.size).staffMax;
+  return Array.from({ length: max + 1 }, (_, n) => n);
+}
+
+// Cash gone before the doors open, for a shop run this way.
+export function upfrontOf(choice) {
+  return choice.staff * STAFF.hireCost
+    + (choice.order === 'kiosk' ? ORDER_MODES.kiosk.cost : 0)
+    + (choice.pay === 'kiosk' ? PAY_MODES.kiosk.cost : 0);
+}
+
+export function inHandOf(choice) {
+  return shopSize(choice.size).startingMoney - upfrontOf(choice);
+}
+
+export function fixedCostOf(choice) {
+  return shopSize(choice.size).dailyRent + choice.staff * STAFF.dailyWage;
+}
+
+// A choice you could not pay for is not offered, rather than offered and then
+// refused: the screen only ever shows shops that can actually be opened.
+export function canAfford(choice, change) {
+  return inHandOf({ ...choice, ...change }) >= 0;
+}
+
+// Picking a smaller shop can leave a crew it cannot hold or a bill it cannot
+// meet. Rather than refuse the shop, the shop wins and the running of it gives
+// way, dearest decision first.
+export function settle(choice) {
+  const c = { ...choice };
+  c.staff = Math.min(c.staff, shopSize(c.size).staffMax);
+  for (const give of [{ order: 'inperson' }, { pay: 'inperson' }]) {
+    if (inHandOf(c) >= 0) break;
+    Object.assign(c, give);
+  }
+  while (inHandOf(c) < 0 && c.staff > 0) c.staff -= 1;
+  return c;
+}
+
+const opsGroups = (choice) => [
+  {
+    key: 'staff',
+    label: say('start.crew'),
+    options: staffOptions(choice).map((n) => ({
+      value: n, label: n === 0 ? say('start.none') : String(n),
+    })),
+  },
+  {
+    key: 'order',
+    label: say('start.ordering'),
+    options: [
+      { value: 'inperson', label: say('start.byHand') },
+      { value: 'kiosk', label: say('start.byKiosk') },
+    ],
+  },
+  {
+    key: 'pay',
+    label: say('start.paying'),
+    options: [
+      { value: 'inperson', label: say('start.byHand') },
+      { value: 'kiosk', label: say('start.byKiosk') },
+    ],
+  },
+];
+
+export function opsRect(g, i, count) {
+  const inner = OPS.w - 28;
+  const w = (inner - (count - 1) * PILL.gap) / count;
+  return {
+    x: opsX(g) + 14 + i * (w + PILL.gap),
+    y: OPS.y + 46,
+    w,
+    h: PILL.h,
+  };
+}
 
 function inside(r, x, y) {
   return x >= r.x && x <= r.x + r.w && y >= r.y && y <= r.y + r.h;
 }
 
 // What the press landed on, or nothing.
-export function hitStart(x, y) {
+export function hitStart(x, y, choice) {
   if (inside(OPEN_BUTTON, x, y)) return { open: true };
   for (let i = 0; i < LANGS.length; i++) {
     if (inside(langRect(i), x, y)) return { lang: LANGS[i] };
@@ -56,11 +143,24 @@ export function hitStart(x, y) {
   for (let i = 0; i < SHOP_SIZE_IDS.length; i++) {
     if (inside(sizeRect(i), x, y)) return { size: SHOP_SIZE_IDS[i] };
   }
+  if (choice) {
+    const groups = opsGroups(choice);
+    for (let g = 0; g < groups.length; g++) {
+      const { key, options } = groups[g];
+      for (let i = 0; i < options.length; i++) {
+        if (!inside(opsRect(g, i, options.length), x, y)) continue;
+        const change = { [key]: options[i].value };
+        return canAfford(choice, change) ? change : { refused: true };
+      }
+    }
+  }
   return null;
 }
 
+// --- drawing ---------------------------------------------------------------
+
 function heading(ctx, str, y) {
-  text(ctx, str, WORLD_W / 2, y, { size: 15, color: MUTED, align: 'center', weight: 800 });
+  text(ctx, str, WORLD_W / 2, y, { size: 14, color: MUTED, align: 'center', weight: 800 });
 }
 
 function chosenRing(ctx, r) {
@@ -79,15 +179,18 @@ export function drawStart(ctx, choice, time) {
   ctx.fillStyle = 'rgba(253,246,234,.88)';
   ctx.fillRect(0, 0, WORLD_W, WORLD_H);
 
-  text(ctx, say('start.title'), WORLD_W / 2, 92, {
-    size: 44, color: ACCENT, align: 'center', weight: 800,
+  text(ctx, say('start.title'), WORLD_W / 2, 78, {
+    size: 38, color: ACCENT, align: 'center', weight: 800,
   });
 
   drawLangs(ctx, choice.lang);
-  heading(ctx, say('start.owner'), 150);
+  heading(ctx, say('start.owner'), 102);
   drawOwners(ctx, choice.owner, time);
-  heading(ctx, say('start.size'), 332);
+  heading(ctx, say('start.size'), 246);
   drawSizes(ctx, choice.size);
+  heading(ctx, say('start.ops'), 464);
+  drawOps(ctx, choice);
+  drawPurse(ctx, choice);
   drawOpen(ctx, time);
 }
 
@@ -110,7 +213,7 @@ function drawOwners(ctx, owner, time) {
     if (on) chosenRing(ctx, r);
     // The one you picked is the only one breathing.
     drawCharacter(ctx, {
-      x: r.x + r.w / 2, y: r.y + r.h - 14, look: ownerLooks[i],
+      x: r.x + r.w / 2, y: r.y + r.h - 12, look: ownerLooks[i],
       facing: 1, turn: 1, walkT: on ? time : 0, moving: false, carry: null, apron: true,
     });
   }
@@ -124,11 +227,11 @@ function drawSizes(ctx, size) {
     fillRound(ctx, r.x, r.y, r.w, r.h, 14, on ? '#fff' : '#f2e9da');
     if (on) chosenRing(ctx, r);
 
-    text(ctx, nameOf(s), r.x + 18, r.y + 34, { size: 21, color: INK, weight: 800 });
-    text(ctx, say('start.pyeong', { n: s.pyeong }), r.x + r.w - 18, r.y + 33, {
+    text(ctx, nameOf(s), r.x + 18, r.y + 32, { size: 20, color: INK, weight: 800 });
+    text(ctx, say('start.pyeong', { n: s.pyeong }), r.x + r.w - 18, r.y + 31, {
       size: 16, color: ACCENT, align: 'right', weight: 800,
     });
-    text(ctx, blurbOf(s), r.x + 18, r.y + 57, { size: 13, color: MUTED });
+    text(ctx, blurbOf(s), r.x + 18, r.y + 54, { size: 13, color: MUTED });
 
     const stats = [
       [say('start.money'), s.startingMoney.toLocaleString()],
@@ -137,11 +240,45 @@ function drawSizes(ctx, size) {
       [say('start.staff'), String(s.staffMax)],
     ];
     stats.forEach(([label, value], n) => {
-      const y = r.y + 92 + n * 29;
-      text(ctx, label, r.x + 18, y, { size: 14, color: MUTED });
-      text(ctx, value, r.x + r.w - 18, y, { size: 15, color: INK, align: 'right', weight: 700 });
+      const y = r.y + 84 + n * 25;
+      text(ctx, label, r.x + 18, y, { size: 13, color: MUTED });
+      text(ctx, value, r.x + r.w - 18, y, { size: 14, color: INK, align: 'right', weight: 700 });
     });
   }
+}
+
+function drawOps(ctx, choice) {
+  const groups = opsGroups(choice);
+  groups.forEach((group, g) => {
+    fillRound(ctx, opsX(g), OPS.y, OPS.w, OPS.h, 14, '#f2e9da');
+    text(ctx, group.label, opsX(g) + 14, OPS.y + 28, { size: 13, color: MUTED, weight: 800 });
+
+    group.options.forEach((opt, i) => {
+      const r = opsRect(g, i, group.options.length);
+      const on = choice[group.key] === opt.value;
+      // Something you cannot pay for today is drawn as what it is.
+      const ok = on || canAfford(choice, { [group.key]: opt.value });
+      fillRound(ctx, r.x, r.y, r.w, r.h, 9,
+        on ? ACCENT : ok ? '#fff' : 'rgba(255,255,255,.45)');
+      text(ctx, opt.label, r.x + r.w / 2, r.y + r.h / 2 + 5, {
+        size: 14, color: on ? '#fff' : ok ? INK : FAINT, align: 'center', weight: 700,
+      });
+    });
+  });
+}
+
+// The two numbers every choice above moves.
+function drawPurse(ctx, choice) {
+  const y = OPS.y + OPS.h + 34;
+  const gap = 300;
+  const pair = (cx, value, label, color) => {
+    text(ctx, value.toLocaleString(), cx, y, {
+      size: 30, color, align: 'right', weight: 800,
+    });
+    text(ctx, label, cx + 12, y, { size: 13, color: MUTED });
+  };
+  pair(WORLD_W / 2 - gap, inHandOf(choice), say('start.inHand'), INK);
+  pair(WORLD_W / 2 + 108, fixedCostOf(choice), say('start.fixed'), ACCENT);
 }
 
 function drawOpen(ctx, time) {
@@ -151,6 +288,6 @@ function drawOpen(ctx, time) {
   ctx.translate(b.x + b.w / 2, b.y + b.h / 2);
   ctx.scale(pulse, pulse);
   fillRound(ctx, -b.w / 2, -b.h / 2, b.w, b.h, 14, ACCENT);
-  text(ctx, say('start.begin'), 0, 8, { size: 23, color: '#fff', align: 'center', weight: 800 });
+  text(ctx, say('start.begin'), 0, 8, { size: 22, color: '#fff', align: 'center', weight: 800 });
   ctx.restore();
 }

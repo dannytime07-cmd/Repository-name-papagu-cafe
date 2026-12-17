@@ -30,7 +30,7 @@ import { createProgress, derive, offers, buy } from './sim/progress.js';
 import { pickStore, loadGame, saveGame, applySave } from './save.js';
 import { loadSheets } from './render/atlas.js';
 import { gameplayStart, gameplayStop } from './sdk.js';
-import { drawStart, hitStart } from './render/start.js';
+import { drawStart, hitStart, settle, inHandOf } from './render/start.js';
 import { shopSize, DEFAULT_SHOP_SIZE } from './data/shops.js';
 import { OWNER_CHOICES } from './data/sprites.js';
 import { setLang, detectLang, getLang } from './i18n.js';
@@ -89,16 +89,23 @@ const game = {
   // 'start' until the shop is opened for the first time. A returning player
   // never sees it: their shop is already chosen and already running.
   phase: 'start',
-  choice: { lang: 'en', owner: OWNER_CHOICES[0], size: DEFAULT_SHOP_SIZE },
+  choice: {
+    lang: 'en', owner: OWNER_CHOICES[0], size: DEFAULT_SHOP_SIZE,
+    staff: 0, order: 'inperson', pay: 'inperson',
+  },
 };
 
 // Takes the choices off the opening screen and makes them the shop. The money
 // comes from the size: the bigger the place, the more of it the deposit and
 // the fit-out already swallowed.
 function openShop() {
-  game.progress.shop = { size: game.choice.size, owner: game.choice.owner };
-  game.wallet.money = shopSize(game.choice.size).startingMoney;
-  game.player.look.sprite = game.choice.owner;
+  const c = game.choice;
+  game.progress.shop = { size: c.size, owner: c.owner };
+  game.progress.ops = { ...game.progress.ops, order: c.order, pay: c.pay, staff: c.staff };
+  // Whatever the shop was set up with was paid for out of the same money, so
+  // what is left is what there is to trade with.
+  game.wallet.money = inHandOf(c);
+  game.player.look.sprite = c.owner;
   game.phase = 'playing';
   refreshShop();
   snapshotWallet(game.day, game.wallet);
@@ -211,12 +218,13 @@ function update(dt) {
     const press = consumePress();
     if (!press) return;
     if (press.confirm) { openShop(); return; }
-    const hit = hitStart(press.x, press.y);
-    if (!hit) return;
-    if (hit.open) openShop();
-    else if (hit.lang) game.choice.lang = setLang(hit.lang);
-    else if (hit.owner) game.choice.owner = hit.owner;
-    else if (hit.size) game.choice.size = hit.size;
+    const hit = hitStart(press.x, press.y, game.choice);
+    if (!hit || hit.refused) return;
+    if (hit.open) { openShop(); return; }
+    if (hit.lang) { game.choice.lang = setLang(hit.lang); return; }
+    // A smaller shop can make the rest of the setup unaffordable, so the
+    // setup gives way to the shop rather than the other way round.
+    game.choice = settle({ ...game.choice, ...hit });
     return;
   }
 
@@ -431,7 +439,7 @@ game.store = pickStore();
 if (applySave(game, loadGame(game.store))) {
   // There is a shop already. Walk straight back into it.
   game.phase = 'playing';
-  game.choice = { lang: getLang(), ...game.progress.shop };
+  game.choice = { lang: getLang(), ...game.progress.shop, ...game.progress.ops };
   game.player.look.sprite = game.progress.shop.owner;
   refreshShop();
   snapshotWallet(game.day, game.wallet);

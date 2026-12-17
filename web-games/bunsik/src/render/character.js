@@ -164,15 +164,22 @@ export function poseOf(c) {
   let pose;
 
   if (c.moving) {
-    const step = Math.sin(t * 9.2);
-    const airborne = Math.abs(step);          // 1 mid-stride, 0 as a foot lands
-    const squash = (1 - airborne) * 0.075;
+    // Walking, not hopping. A person's head does rise and fall as they walk,
+    // but by a couple of centimetres: the body is at its tallest halfway
+    // through a step, when the leg underneath it is straight, and at its
+    // lowest as the other foot lands. What actually reads as walking is not
+    // that rise — it is the weight shifting from side to side and the body
+    // leaning into where it is going, so those carry it and the rise stays
+    // small enough to feel rather than see.
+    const step = Math.sin(t * 7.4);
+    const stance = Math.abs(step);            // 1 mid-step, 0 as a foot lands
+    const settle = (1 - stance) * 0.028;      // weight coming down on the foot
     pose = {
-      lift: airborne * 3.4,
-      sway: step * 1.7,
-      tilt: step * 0.042,
-      sx: 1 + squash * 0.85,
-      sy: 1 - squash,
+      lift: stance * 1.5,
+      sway: step * 2.1,
+      tilt: step * 0.018 + 0.03,              // a steady lean into the walk
+      sx: 1 + settle * 0.8,
+      sy: 1 - settle,
     };
   } else {
     const breath = Math.sin(t * 2);

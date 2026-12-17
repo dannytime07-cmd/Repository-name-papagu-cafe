@@ -70,6 +70,25 @@ export function drawMember(ctx, p, m) {
 
 // Bubbles, patience and payout. Drawn after everything else so furniture never
 // covers the one thing the player has to read.
+// What this party still wants, and how long they will go on wanting it.
+function wantsBubble(ctx, p, hx, hy, alpha) {
+  const left = p.ordered.slice(p.servedCount);
+  if (!left.length) return;
+  const w = 28 + left.length * 34;
+  bubble(ctx, hx, hy, w, 46);
+
+  ctx.save();
+  ctx.globalAlpha = alpha;
+  left.forEach((id, i) => {
+    drawDish(ctx, hx - (left.length - 1) * 17 + i * 34, hy - 46 + 24, MENU[id], 0.95);
+  });
+  ctx.restore();
+
+  const t = p.patience / p.type.patience;
+  meter(ctx, hx - w / 2 + 6, hy - 4, w - 12, 6, t,
+    t > 0.5 ? '#2dbd8a' : t > 0.22 ? '#ffd166' : '#ef476f');
+}
+
 export function drawPartyOverlay(ctx, p) {
   if (p.gone) return;
   let topY = Infinity;
@@ -77,14 +96,12 @@ export function drawPartyOverlay(ctx, p) {
   const hx = p.x;
   const hy = topY - 76;
 
+  // Somebody who has not ordered yet already knows what they want, so the
+  // bubble shows it — faded, because you have not been told. A row of
+  // identical "..." said nothing about who to go to first; a row of faint
+  // dishes says which of them you can already start cooking.
   if (p.state === 'awaiting_order') {
-    bubble(ctx, hx, hy, 64, 46);
-    text(ctx, '...', hx, hy - 32, {
-      size: 26, color: '#8a8070', align: 'center', baseline: 'middle', weight: 800,
-    });
-    const t = p.patience / p.type.patience;
-    meter(ctx, hx - 26, hy - 4, 52, 6, t,
-      t > 0.5 ? '#2dbd8a' : t > 0.22 ? '#ffd166' : '#ef476f');
+    wantsBubble(ctx, p, hx, hy, 0.42);
   }
 
   if (p.state === 'at_kiosk') {
@@ -105,15 +122,7 @@ export function drawPartyOverlay(ctx, p) {
   }
 
   if (p.state === 'waiting') {
-    const left = p.ordered.slice(p.servedCount);
-    const w = 28 + left.length * 34;
-    bubble(ctx, hx, hy, w, 46);
-    left.forEach((id, i) => {
-      drawDish(ctx, hx - (left.length - 1) * 17 + i * 34, hy - 46 + 24, MENU[id], 0.95);
-    });
-    const t = p.patience / p.type.patience;
-    const col = t > 0.5 ? '#2dbd8a' : t > 0.22 ? '#ffd166' : '#ef476f';
-    meter(ctx, hx - w / 2 + 6, hy - 4, w - 12, 6, t, col);
+    wantsBubble(ctx, p, hx, hy, 1);
   }
 
   if (p.state === 'eating') {

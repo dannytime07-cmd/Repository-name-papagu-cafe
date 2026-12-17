@@ -136,7 +136,7 @@ export function drawStools(ctx, d = FULL_SHOP) {
 
 function drawStool(ctx, x, y) {
   groundShadow(ctx, x, y + 4, 16, 5);
-  if (prop(ctx, 'stool', x, y + 6, 0.62)) return;
+  if (prop(ctx, 'stool', x, y + 4, 0.44)) return;
   circle(ctx, x, y - 6, 15, '#c0442f');
   circle(ctx, x, y - 9, 15, '#d8543d');
 }
