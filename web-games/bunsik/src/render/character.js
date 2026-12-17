@@ -9,7 +9,7 @@
 import { circle, fillRound, groundShadow, hash01, pick } from './draw.js';
 import { ready, drawSprite } from './atlas.js';
 import {
-  PEOPLE, FOOD, CHARACTER_HEIGHT, MOOD_ART,
+  PEOPLE, FOOD, PROPS, CHARACTER_HEIGHT, MOOD_ART,
 } from '../data/sprites.js';
 
 const SKIN   = ['#f6cda6', '#edb584', '#d49a68', '#b07545', '#8d5a33'];
@@ -358,6 +358,17 @@ export function drawRobot(ctx, r) {
   const bob = Math.sin(r.walkT * 9) * (r.moving ? 1.4 : 0);
   const y = r.y + bob;
   groundShadow(ctx, r.x, r.y + 2, 20, 7);
+
+  // There is a drawing of it; the boxes below are what gets used until the
+  // sheet has loaded, or if it never does.
+  const art = PROPS.robot;
+  if (art && ready(art.sheet)) {
+    drawSprite(ctx, art.sheet, art.frame, r.x, y, art.scale * 0.5, {
+      turn: r.facing === -1 ? -1 : 1,
+    });
+    if (r.carry) drawDish(ctx, r.x, y - 60, r.carry.dish, 0.9);
+    return;
+  }
 
   // base and tray column
   fillRound(ctx, r.x - 18, y - 26, 36, 24, 7, '#8d98a4');

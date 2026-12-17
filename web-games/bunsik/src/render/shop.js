@@ -23,6 +23,16 @@ function prop(ctx, key, x, y, scale = 1, opts = {}) {
   return drawSprite(ctx, art.sheet, art.frame, x, y, art.scale * scale, opts);
 }
 
+// A kiosk is bought and paid for, so it has to be standing there. Before
+// this the shop took the money and put nothing in the room: people queued at
+// a patch of empty floor.
+export function drawKiosk(ctx, kind, x, y) {
+  groundShadow(ctx, x, y + 2, 20, 7);
+  if (prop(ctx, kind, x, y + 2, 0.62)) return;
+  fillRound(ctx, x - 17, y - 76, 34, 76, 7, '#59646f');
+  fillRound(ctx, x - 13, y - 68, 26, 34, 4, '#8fd0ff');
+}
+
 export function drawFloor(ctx, look) {
   if (drawBackground(ctx, WORLD_W, WORLD_H, look)) return;
 

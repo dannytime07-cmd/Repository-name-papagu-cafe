@@ -11,7 +11,14 @@ export const ENTRANCE = { x: 1215, y: 668 };
 export const EXIT = { x: 1320, y: 700 };
 export const TAKEAWAY = { x: 1090, y: 300 };
 // Self-order screen, just inside the door.
+// Where people go to order from a machine. It stands on the floor, so they
+// can queue at it.
 export const KIOSK = { x: 1110, y: 598 };
+
+// The card reader. Nobody queues at it — with one fitted people pay where
+// they sit and walk out — so it lives on the end of the counter, where a card
+// reader lives, and its height is whatever this room's counter is.
+export const PAY_POINT = { x: 1098, y: 0 };
 
 // Placed against the painted shop: the wall bar takes the left edge, so the
 // tables start clear of it.
@@ -87,6 +94,7 @@ export const KITCHEN_LAYOUT = { stations: [], bins: [] };
 export function useLook(id) {
   const look = shopLook(id);
   BAR.seats = look.bar.map((s) => ({ ...s }));
+  PAY_POINT.y = look.counterTop;
   const built = layOutKitchen(look.stationY, look.binY);
   KITCHEN_LAYOUT.stations = built.stations;
   KITCHEN_LAYOUT.bins = built.bins;

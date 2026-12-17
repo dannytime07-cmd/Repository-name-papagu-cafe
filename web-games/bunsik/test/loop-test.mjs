@@ -33,6 +33,8 @@ import { SHOP_SIZES } from '../src/data/shops.js';
 import { SHOP_LOOKS, LOOK_IDS, DEFAULT_LOOK, shopLook } from '../src/data/looks.js';
 import { REACH, tendedBy, aloneRate, needsTending } from '../src/sim/kitchen.js';
 import { dishesAt } from '../src/data/menu.js';
+import { PROPS, STATION_ART } from '../src/data/sprites.js';
+import { KIOSK, PAY_POINT, ENTRANCE, openTables } from '../src/sim/layout.js';
 import { MORALE, BONUS, moraleRate, STAFF as CREW } from '../src/data/operations.js';
 import { moraleOf, bonusCost, restDay } from '../src/sim/progress.js';
 import { useLook, KITCHEN_LAYOUT, seatKind } from '../src/sim/layout.js';
@@ -921,6 +923,42 @@ function fullService(w, p) {
   // Robots are machines; the whole mechanic has to pass them by.
   const shop = derive(tired);
   check('the crew mood reaches the shop', typeof shop.morale === 'number');
+}
+
+// --- 33. what the shop buys has to be standing in it ---------------------
+{
+  // Every drawing on the props sheet is there because something needs it.
+  // One left unused is a thing the shop sells and never puts in the room.
+  const used = new Set([
+    ...Object.values(STATION_ART),
+    'table', 'stool', 'st_takeaway', 'kiosk_order', 'kiosk_pay', 'robot',
+    // Scenery the painted rooms already have, kept for the shape fallback.
+    'menuboard', 'fridge_old', 'plant', 'st_pass',
+  ]);
+  const orphans = Object.keys(PROPS).filter((k) => !used.has(k));
+  check('no prop is drawn by nothing', orphans.length === 0, orphans.join(', '));
+
+  // The machines must stand clear of the door and of the tables, or people
+  // walk through them on the way in.
+  const spots = [KIOSK, PAY_POINT];
+  check('the machines are inside the shop',
+    spots.every((s) => s.x > 0 && s.x < 1280 && s.y > 0 && s.y < 720));
+  check('and not standing in the doorway',
+    spots.every((s) => Math.hypot(s.x - ENTRANCE.x, s.y - ENTRANCE.y) > 60));
+  check('nor on top of each other',
+    Math.hypot(KIOSK.x - PAY_POINT.x, KIOSK.y - PAY_POINT.y) > 60);
+  check('nor on a table',
+    openTables().every((t) => spots.every((s) => Math.hypot(s.x - t.x, s.y - t.y) > 90)));
+
+  // The card reader sits on the counter, so it has to come down with it when
+  // the shop changes rooms.
+  for (const id of LOOK_IDS) {
+    useLook(id);
+    const L = shopLook(id);
+    check(`the ${id} room puts the card reader on its counter`,
+      PAY_POINT.y === L.counterTop);
+    check(`and not out on the floor in front of it`, L.counterTop < L.stationY);
+  }
 }
 
 console.log(failures === 0 ? '\nALL PASS' : `\n${failures} FAILED`);

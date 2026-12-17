@@ -4,7 +4,7 @@
 // The world is a fixed 1280x720 and is letterboxed into whatever space the
 // portal iframe gives us.
 
-import { WORLD_W, WORLD_H, openTables, useLook } from './sim/layout.js';
+import { WORLD_W, WORLD_H, openTables, useLook, KIOSK, PAY_POINT } from './sim/layout.js';
 import { createKitchen, updateKitchen, tryPickup, tryDeposit } from './sim/kitchen.js';
 import { createWallet } from './sim/economy.js';
 import {
@@ -15,7 +15,7 @@ import { createHelpers, updateHelpers } from './sim/helper.js';
 import { CUSTOMER_TYPES } from './data/customers.js';
 import { MENU } from './data/menu.js';
 import { makeLook, drawCharacter, drawRobot } from './render/character.js';
-import { drawFloor, drawKitchen, drawStools, drawTableTop } from './render/shop.js';
+import { drawFloor, drawKitchen, drawStools, drawTableTop, drawKiosk } from './render/shop.js';
 import { drawMember, drawPartyOverlay, drawPatronLink } from './render/party.js';
 import { text, circle, clamp, meter } from './render/draw.js';
 import { initInput, readMove, input, consumePress } from './input.js';
@@ -389,10 +389,20 @@ function render() {
     for (const m of p.members) drawables.push({ y: p.y + m.oy, p, member: m });
   }
   for (const h of game.helpers) drawables.push({ y: h.y, helper: h });
+  // The machines stand on the floor like everything else, so people walk in
+  // front of them and behind them properly.
+  if (game.derived.orderMode.id === 'kiosk') {
+    drawables.push({ y: KIOSK.y, kiosk: 'kiosk_order', x: KIOSK.x });
+  }
+  if (game.derived.payMode.id === 'kiosk') {
+    drawables.push({ y: PAY_POINT.y, kiosk: 'kiosk_pay', x: PAY_POINT.x });
+  }
   drawables.sort((a, b) => a.y - b.y);
   for (const d of drawables) {
     if (d.table) {
       drawTableTop(ctx, d.table);
+    } else if (d.kiosk) {
+      drawKiosk(ctx, d.kiosk, d.x, d.y);
     } else if (d.helper) {
       if (d.helper.kind === 'robot') {
         drawRobot(ctx, d.helper);
