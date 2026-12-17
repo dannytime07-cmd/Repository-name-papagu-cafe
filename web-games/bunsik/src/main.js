@@ -17,7 +17,7 @@ import { MENU } from './data/menu.js';
 import { makeLook, drawCharacter, drawRobot } from './render/character.js';
 import { drawFloor, drawKitchen, drawStools, drawTableTop } from './render/shop.js';
 import { drawMember, drawPartyOverlay, drawPatronLink } from './render/party.js';
-import { text, fillRound, circle, clamp, meter } from './render/draw.js';
+import { text, circle, clamp, meter } from './render/draw.js';
 import { initInput, readMove, input, consumePress } from './input.js';
 import {
   createDay, updateDay, startNextDay, snapshotWallet, noteArrival,
@@ -274,28 +274,46 @@ function refreshShop() {
   if (game.world) game.world.derived = game.derived;
 }
 
+// The shop is painted now, and three opaque slabs sat on top of the shelf and
+// hid it. A scrim does the same job the slabs were doing — giving white text
+// something dark to sit on — without covering anything up: it is strongest at
+// the very top edge, where there is nothing to see, and gone by the time it
+// reaches the shelf.
+function hudScrim() {
+  const g = ctx.createLinearGradient(0, 0, 0, HUD_SCRIM_H);
+  g.addColorStop(0, 'rgba(14,11,10,.62)');
+  g.addColorStop(0.55, 'rgba(14,11,10,.3)');
+  g.addColorStop(1, 'rgba(14,11,10,0)');
+  ctx.fillStyle = g;
+  ctx.fillRect(0, 0, WORLD_W, HUD_SCRIM_H);
+}
+
+const HUD_SCRIM_H = 96;
+const HUD_SHADOW = 'rgba(0,0,0,.55)';
+
 function drawHud() {
-  fillRound(ctx, 18, 16, 232, 50, 12, 'rgba(24,18,14,.72)');
-  circle(ctx, 48, 41, 13, '#ffd166');
-  circle(ctx, 48, 41, 9, '#f2b749');
-  text(ctx, game.wallet.money.toLocaleString(), 70, 49, {
-    size: 26, color: '#fff', weight: 800,
+  hudScrim();
+
+  circle(ctx, 36, 41, 13, '#ffd166');
+  circle(ctx, 36, 41, 9, '#f2b749');
+  text(ctx, game.wallet.money.toLocaleString(), 58, 49, {
+    size: 26, color: '#fff', weight: 800, stroke: HUD_SHADOW, strokeWidth: 3,
   });
 
-  fillRound(ctx, 262, 16, 196, 50, 12, 'rgba(24,18,14,.72)');
-  text(ctx, '♥', 286, 49, { size: 22, color: '#2dbd8a', align: 'center' });
-  text(ctx, String(game.wallet.served), 302, 48, { size: 22, color: '#fff', weight: 700 });
-  text(ctx, '!', 376, 49, { size: 22, color: '#ef476f', align: 'center' });
-  text(ctx, String(game.wallet.walkouts), 392, 48, { size: 22, color: '#fff', weight: 700 });
+  text(ctx, '\u2665', 268, 49, { size: 22, color: '#2dbd8a', align: 'center', stroke: HUD_SHADOW, strokeWidth: 3 });
+  text(ctx, String(game.wallet.served), 284, 48, { size: 22, color: '#fff', weight: 700, stroke: HUD_SHADOW, strokeWidth: 3 });
+  text(ctx, '!', 358, 49, { size: 22, color: '#ef476f', align: 'center', stroke: HUD_SHADOW, strokeWidth: 3 });
+  text(ctx, String(game.wallet.walkouts), 374, 48, { size: 22, color: '#fff', weight: 700, stroke: HUD_SHADOW, strokeWidth: 3 });
 
   // day and remaining service time
   const d = game.day;
-  fillRound(ctx, WORLD_W / 2 - 132, 16, 264, 50, 12, 'rgba(24,18,14,.72)');
-  text(ctx, say('hud.day', { n: d.number }), WORLD_W / 2 - 112, 48, { size: 20, color: '#fff', weight: 800 });
+  text(ctx, say('hud.day', { n: d.number }), WORLD_W / 2 - 112, 48, {
+    size: 20, color: '#fff', weight: 800, stroke: HUD_SHADOW, strokeWidth: 3,
+  });
   const barX = WORLD_W / 2 - 18;
   const t01 = d.phase === 'service' ? d.clock / DAY_LENGTH : 0;
   meter(ctx, barX, 34, 128, 12, t01,
-    d.phase === 'service' ? '#ffd166' : '#ef476f');
+    d.phase === 'service' ? '#ffd166' : '#ef476f', 'rgba(0,0,0,.45)');
 
   if (!input.anyInputSeen && game.elapsed < 14) {
     const a = 0.55 + Math.sin(game.elapsed * 3) * 0.2;
