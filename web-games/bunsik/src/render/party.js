@@ -5,6 +5,7 @@ import { drawCharacter, drawDish } from './character.js';
 import { bubble, meter, text, circle } from './draw.js';
 import { TEMPERS } from '../data/customers.js';
 import { MENU } from '../data/menu.js';
+import { say } from '../i18n.js';
 
 // Once they have a seat and have stopped walking, they are sitting in it.
 // A restless child never is, which is the point of them.
@@ -113,7 +114,7 @@ export function drawPartyOverlay(ctx, p) {
 
   if (p.state === 'leaving' && p.angry && p.payout === null && p.servedCount > 0) {
     bubble(ctx, hx, hy, 70, 42, '#ffe3e6');
-    text(ctx, 'left unpaid', hx, hy - 29, {
+    text(ctx, say('party.unpaid'), hx, hy - 29, {
       size: 13, color: '#c22a3f', align: 'center', baseline: 'middle', weight: 800,
     });
   }
@@ -126,7 +127,7 @@ export function drawPartyOverlay(ctx, p) {
       size: 22, color: '#ffd166', stroke: '#4a3418', align: 'center', weight: 800,
     });
     if (p.payout.patron) {
-      text(ctx, 'covered', p.x, topY - 72 - t * 34, {
+      text(ctx, say('party.covered'), p.x, topY - 72 - t * 34, {
         size: 14, color: '#9be8c6', stroke: '#1e4536', align: 'center', weight: 700,
       });
     }

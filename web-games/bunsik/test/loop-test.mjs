@@ -20,6 +20,11 @@ import {
 } from '../src/sim/day.js';
 import { hitNextButton, NEXT_BUTTON, hitUpgrade, upgradeRowRect } from '../src/render/settlement.js';
 import { createProgress, derive, offers, buy, priceOf } from '../src/sim/progress.js';
+import { SHOP_SIZE_IDS } from '../src/data/shops.js';
+import { OWNER_CHOICES } from '../src/data/sprites.js';
+import { setLang, getLang, say, nameOf, hintOf } from '../src/i18n.js';
+import { hitStart, OPEN_BUTTON, ownerRect, sizeRect } from '../src/render/start.js';
+import { WORLD_H } from '../src/sim/layout.js';
 import { createHelpers, updateHelpers } from '../src/sim/helper.js';
 import { UPGRADE_IDS } from '../src/data/upgrades.js';
 import { ORDER_MODES, PAY_MODES, STAFF, ROBOT } from '../src/data/operations.js';
@@ -261,12 +266,13 @@ function fullService(w, p) {
 {
   const d = derive(createProgress());
   check('starts with tteokbokki only', d.dishes.has('tteokbokki') && !d.dishes.has('kimbap'));
-  check('starts with two tables', d.tableCount === 2, String(d.tableCount));
+  check('the default shop comes with three tables', d.tableCount === 3, String(d.tableCount));
   check('takeaway starts shut', d.takeaway === false);
   check('starts taking orders in person', d.orderMode.id === 'inperson');
   check('starts taking payment in person', d.payMode.id === 'inperson');
   check('starts with nobody on the payroll', d.staff === 0 && d.robots === 0);
-  check('costs nothing to open on day one', d.dailyCost === 0);
+  check('the rent is the whole cost of opening on day one',
+    d.dailyCost === d.size.dailyRent && d.dailyCost > 0, String(d.dailyCost));
   check('kimbap-only customers stay away at first',
     !canServe(CUSTOMER_TYPES.exam_student, d) && !canServe(CUSTOMER_TYPES.benefactor, d));
   check('riders stay away until the window opens', !canServe(CUSTOMER_TYPES.delivery_rider, d));
@@ -281,8 +287,10 @@ function fullService(w, p) {
   check('buying deducts the price', buy(pr, 'kimbap', wallet) && wallet.money === 300000 - price);
   check('kimbap is now on the menu', derive(pr).dishes.has('kimbap'));
   check('new faces can now be served', canServe(CUSTOMER_TYPES.exam_student, derive(pr)));
+  const before = derive(pr).tableCount;
   buy(pr, 'tables', wallet);
-  check('a table was opened', derive(pr).tableCount === 3);
+  check('a table was squeezed in', derive(pr).tableCount === before + 1,
+    `${before} -> ${derive(pr).tableCount}`);
   buy(pr, 'takeaway', wallet);
   check('riders start showing up', canServe(CUSTOMER_TYPES.delivery_rider, derive(pr)));
   check('a broke shop cannot buy', buy(createProgress(), 'kimbap', createWallet()) === false);
@@ -475,15 +483,17 @@ function fullService(w, p) {
 
 // --- 21. locked menu and closed tables --------------------------------------
 {
-  const d = derive(createProgress());
+  const small = createProgress();
+  small.shop.size = 'small';
+  const d = derive(small);
   const w = makeWorld(d);
   const p = spawnInto(w.parties, w.occupancy, Math.random, CUSTOMER_TYPES.soldier, w.d).party;
   check('orders stay on the open menu', p.ordered.every((id) => d.dishes.has(id)), p.ordered.join(','));
   for (let i = 0; i < 12; i++) {
     spawnInto(w.parties, w.occupancy, Math.random, CUSTOMER_TYPES.office_worker, w.d);
   }
-  check('a two-table shop plus the bar seats at most nine',
-    w.occupancy.size <= 6 + BAR.seats.length, String(w.occupancy.size));
+  check('the smallest shop cannot seat more than its one table and the bar',
+    w.occupancy.size <= 3 + BAR.seats.length, String(w.occupancy.size));
 
   const prep = w.kitchen.stations.find((s) => s.id === 'prep');
   const bin = w.kitchen.bins.find((b) => b.dish === 'kimbap');
@@ -584,6 +594,80 @@ function fullService(w, p) {
   applySave(back, loadGame(store));
   check('and reads back', back.wallet.money === 1234, String(back.wallet.money));
   clearSave(store);
+}
+
+// --- 25. the shop you signed for ------------------------------------------
+{
+  const of = (id) => { const pr = createProgress(); pr.shop.size = id; return derive(pr); };
+  const small = of('small');
+  const mid = of('mid');
+  const large = of('large');
+
+  check('a bigger shop seats more',
+    small.tableCount < mid.tableCount && mid.tableCount <= large.tableCount,
+    `${small.tableCount} ${mid.tableCount} ${large.tableCount}`);
+  check('and costs more to keep open',
+    small.rent < mid.rent && mid.rent < large.rent);
+  // The whole decision rests on this: more room, less money to run it with.
+  check('and leaves you less to run it with',
+    small.size.startingMoney > mid.size.startingMoney
+    && mid.size.startingMoney > large.size.startingMoney);
+  check('rent is owed before a single customer', small.dailyCost === small.rent);
+  check('the smallest shop can only carry one part-timer', small.staffMax === 1);
+
+  // A floor that is already full should stop advertising tables.
+  const full = createProgress();
+  full.shop.size = 'large';
+  check('a full floor is offered no more tables',
+    !offers(full, 20).some((o) => o.id === 'tables'));
+  const room = createProgress();
+  room.shop.size = 'small';
+  check('a shop with room still is',
+    offers(room, 20).some((o) => o.id === 'tables'));
+
+  // Hiring stops at what the shop can hold, not at a number in a table.
+  const tiny = createProgress();
+  tiny.shop.size = 'small';
+  const purse = createWallet();
+  purse.money = 500000;
+  check('the first hire goes through', buy(tiny, 'staff', purse));
+  check('the second one does not', buy(tiny, 'staff', purse) === false);
+  check('and nothing was charged for it', derive(tiny).staff === 1);
+}
+
+// --- 26. the game speaks two languages ------------------------------------
+{
+  const dish = MENU.tteokbokki;
+  setLang('en');
+  check('English is what it starts in', getLang() === 'en');
+  check('and a dish has its English name', nameOf(dish) === 'Tteokbokki', nameOf(dish));
+  check('a day reads in English', say('settle.closed', { n: 2 }) === 'DAY 2 CLOSED');
+
+  setLang('ko');
+  check('Korean changes the dish name', nameOf(dish) === '\uB5A1\uBCF6\uC774', nameOf(dish));
+  check('and the day with it', say('settle.closed', { n: 2 }) === '2\uC77C\uCC28 \uC601\uC5C5 \uC885\uB8CC');
+  check('every offer can be read in it',
+    offers(createProgress(), 20).every((o) => nameOf(o) && hintOf(o)));
+  check('a language nobody has is ignored', setLang('martian') === 'ko');
+  setLang('en');
+}
+
+// --- 27. the opening screen hands back what was pressed --------------------
+{
+  const open = hitStart(OPEN_BUTTON.x + 10, OPEN_BUTTON.y + 10);
+  check('the open button opens', open && open.open === true);
+  const o = ownerRect(2);
+  check('an owner tile picks that owner',
+    hitStart(o.x + 5, o.y + 5).owner === OWNER_CHOICES[2]);
+  const s = sizeRect(0);
+  check('a size card picks that size', hitStart(s.x + 5, s.y + 5).size === SHOP_SIZE_IDS[0]);
+  check('empty space picks nothing', hitStart(4, WORLD_H - 4) === null);
+  // Nothing may overlap the one button that has to work.
+  const clash = [0, 1, 2].some((i) => {
+    const r = sizeRect(i);
+    return r.y + r.h > OPEN_BUTTON.y;
+  });
+  check('no card sits on top of the open button', !clash);
 }
 
 console.log(failures === 0 ? '\nALL PASS' : `\n${failures} FAILED`);

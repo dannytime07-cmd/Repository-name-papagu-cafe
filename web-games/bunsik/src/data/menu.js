@@ -47,6 +47,7 @@ export const MENU = {
     ingredient: 'kimbap_roll', station: 'prep',
     cookTime: 2.2, price: 3000, unlockCost: 9000,
     unlockHint: 'Quick to make, brings new faces in',
+    unlockHintKo: '금방 말고, 새 손님을 데려온다',
     sauce: '#2f3b2a', garnish: '#f4c04f',
   },
   ramen: {
@@ -54,6 +55,7 @@ export const MENU = {
     ingredient: 'ramen_pack', station: 'pot',
     cookTime: 3.0, price: 4500, unlockCost: 15000,
     unlockHint: 'The first thing the pot is good for',
+    unlockHintKo: '냄비로 할 수 있는 첫 음식',
     sauce: '#d6452c', garnish: '#f6c445',
   },
   mandu: {
@@ -61,6 +63,7 @@ export const MENU = {
     ingredient: 'mandu_tray', station: 'steamer',
     cookTime: 3.2, price: 5000, unlockCost: 22000,
     unlockHint: 'Steams while you do something else',
+    unlockHintKo: '찌는 동안 다른 일을 할 수 있다',
     sauce: '#efe2cc', garnish: '#b4843f',
   },
   sundae: {
@@ -68,6 +71,7 @@ export const MENU = {
     ingredient: 'sundae_coil', station: 'steamer',
     cookTime: 3.6, price: 5500, unlockCost: 30000,
     unlockHint: 'Regulars order it without looking',
+    unlockHintKo: '단골은 메뉴판도 안 보고 시킨다',
     sauce: '#4a3140', garnish: '#d8cfc5',
   },
   kimchi_rice: {
@@ -75,6 +79,7 @@ export const MENU = {
     ingredient: 'kimchi_mix', station: 'pan',
     cookTime: 4.0, price: 6500, unlockCost: 40000,
     unlockHint: 'A proper meal, priced like one',
+    unlockHintKo: '한 끼다운 한 끼, 값도 그만큼',
     sauce: '#d2452c', garnish: '#f6c445',
   },
   bibimbap: {
@@ -82,6 +87,7 @@ export const MENU = {
     ingredient: 'bibim_bowl', station: 'prep',
     cookTime: 3.0, price: 6500, unlockCost: 52000,
     unlockHint: 'No cooking, just assembly',
+    unlockHintKo: '불을 안 쓴다. 담기만 하면 된다',
     sauce: '#c3452e', garnish: '#4e8c3a',
   },
   donkatsu: {
@@ -89,6 +95,7 @@ export const MENU = {
     ingredient: 'cutlet', station: 'fryer',
     cookTime: 5.2, price: 8000, unlockCost: 66000,
     unlockHint: 'Slow to fry, worth the wait',
+    unlockHintKo: '튀기는 데 오래 걸리지만 값을 한다',
     sauce: '#8a4a28', garnish: '#d9a05b',
   },
   omurice: {
@@ -96,6 +103,7 @@ export const MENU = {
     ingredient: 'omurice_kit', station: 'pan',
     cookTime: 4.6, price: 7500, unlockCost: 82000,
     unlockHint: 'Another thing the griddle has to fit in',
+    unlockHintKo: '철판이 떠안을 일이 하나 더 는다',
     sauce: '#e8a33d', garnish: '#d6452c',
   },
   jeyuk: {
@@ -103,6 +111,7 @@ export const MENU = {
     ingredient: 'pork_belly', station: 'pan',
     cookTime: 4.8, price: 8500, unlockCost: 100000,
     unlockHint: 'The lunch crowd comes for this',
+    unlockHintKo: '점심 손님은 이걸 먹으러 온다',
     sauce: '#b8402c', garnish: '#2f9e44',
   },
   budae: {
@@ -110,6 +119,7 @@ export const MENU = {
     ingredient: 'budae_kit', station: 'pot',
     cookTime: 6.0, price: 10000, unlockCost: 125000,
     unlockHint: 'Takes the longest and earns the most',
+    unlockHintKo: '가장 오래 걸리고 가장 많이 남는다',
     sauce: '#cf4a3a', garnish: '#f0c247',
   },
   cola: {
@@ -117,6 +127,7 @@ export const MENU = {
     ingredient: 'cola_bottle', station: 'fridge',
     cookTime: 0.8, price: 2000, unlockCost: 6000,
     unlockHint: 'Costs you nothing to pour, and almost everyone wants one',
+    unlockHintKo: '따르는 데 드는 게 없고, 거의 다 찾는다',
     sauce: '#3a2318', garnish: '#e8e2d8',
   },
   cider: {
@@ -124,6 +135,7 @@ export const MENU = {
     ingredient: 'cider_bottle', station: 'fridge',
     cookTime: 0.8, price: 2000, unlockCost: 12000,
     unlockHint: 'The other half of the fridge',
+    unlockHintKo: '냉장고의 나머지 절반',
     sauce: '#bfe4d2', garnish: '#e8e2d8',
   },
 };

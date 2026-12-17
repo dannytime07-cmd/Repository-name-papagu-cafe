@@ -13,6 +13,7 @@ import { FULL_SHOP, isOpen, stationOpen, cooking, cookTimeOf } from '../sim/kitc
 import { drawDish } from './character.js';
 import { ready, drawSprite, drawBackground } from './atlas.js';
 import { PROPS, STATION_ART, PROPS_SHEET } from '../data/sprites.js';
+import { say } from '../i18n.js';
 
 // Draws a prop by name. Returns false if that drawing is not available, so
 // the caller can fall back to shapes.
@@ -94,7 +95,7 @@ export function drawKitchen(ctx, kitchen, d = FULL_SHOP) {
       drawDish(ctx, st.x - 26 + i * 26, st.y + 44, MENU[o.dish], 0.95);
     });
     if (st.output.length >= d.outputCap) {
-      text(ctx, 'FULL', st.x, st.y - 36, { size: 14, color: '#ffd166', stroke: '#2b2b33', align: 'center' });
+      text(ctx, say('shop.full'), st.x, st.y - 36, { size: 14, color: '#ffd166', stroke: '#2b2b33', align: 'center' });
     }
   }
 
@@ -105,7 +106,7 @@ export function drawKitchen(ctx, kitchen, d = FULL_SHOP) {
     fillRound(ctx, TAKEAWAY.x - 52, TAKEAWAY.y - 30, 104, 64, 10, '#a8b4bd');
     fillRound(ctx, TAKEAWAY.x - 52, TAKEAWAY.y - 30, 104, 14, 7, '#c6d0d7');
   }
-  text(ctx, 'TAKEAWAY', TAKEAWAY.x, TAKEAWAY.y + 50, {
+  text(ctx, say('shop.takeaway'), TAKEAWAY.x, TAKEAWAY.y + 50, {
     size: 13, color: '#6b5a4a', align: 'center', weight: 700,
   });
 }

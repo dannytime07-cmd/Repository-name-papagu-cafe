@@ -5,6 +5,7 @@ import { fillRound, text, circle } from './draw.js';
 import { drawCharacter, makeLook } from './character.js';
 import { CUSTOMER_TYPES, TEMPERS } from '../data/customers.js';
 import { WORLD_W, WORLD_H } from '../sim/layout.js';
+import { say, nameOf, hintOf } from '../i18n.js';
 
 const PANEL = { w: 940, h: 560 };
 const PX = WORLD_W / 2 - PANEL.w / 2;
@@ -48,7 +49,7 @@ export function drawSettlement(ctx, record, offers, wallet, t) {
   fillRound(ctx, PX, PY, PANEL.w, PANEL.h, 20, '#fdf6ea');
   fillRound(ctx, PX, PY, PANEL.w, 60, 20, '#c0442f');
   fillRound(ctx, PX, PY + 40, PANEL.w, 20, 0, '#c0442f');
-  text(ctx, `DAY ${record.number} CLOSED`, WORLD_W / 2, PY + 39, {
+  text(ctx, say('settle.closed', { n: record.number }), WORLD_W / 2, PY + 39, {
     size: 26, color: '#fff', align: 'center', weight: 800,
   });
 
@@ -62,7 +63,7 @@ export function drawSettlement(ctx, record, offers, wallet, t) {
   ctx.translate(NEXT_BUTTON.x + NEXT_BUTTON.w / 2, NEXT_BUTTON.y + NEXT_BUTTON.h / 2);
   ctx.scale(pulse, pulse);
   fillRound(ctx, -NEXT_BUTTON.w / 2, -NEXT_BUTTON.h / 2, NEXT_BUTTON.w, NEXT_BUTTON.h, 13, '#2dbd8a');
-  text(ctx, 'OPEN TOMORROW', 0, 7, { size: 20, color: '#fff', align: 'center', weight: 800 });
+  text(ctx, say('settle.openTomorrow'), 0, 7, { size: 20, color: '#fff', align: 'center', weight: 800 });
   ctx.restore();
   ctx.restore();
 }
@@ -77,8 +78,8 @@ function drawBooks(ctx, record) {
     });
   };
 
-  line('takings', record.revenue, PY + 96, '#2b2b33');
-  line('wages and upkeep', record.wages, PY + 124, '#ef476f', record.wages > 0 ? '-' : '');
+  line(say('settle.takings'), record.revenue, PY + 96, '#2b2b33');
+  line(say('settle.costs'), record.wages, PY + 124, '#ef476f', record.wages > 0 ? '-' : '');
 
   ctx.fillStyle = 'rgba(138,128,112,.3)';
   ctx.fillRect(PX + 40, PY + 138, 422, 1);
@@ -90,17 +91,17 @@ function drawBooks(ctx, record) {
   text(ctx, (net < 0 ? '-' : '') + Math.abs(net).toLocaleString(), PX + 82, PY + 188, {
     size: 38, color: netColor, weight: 800,
   });
-  text(ctx, net < 0 ? 'lost today' : 'kept today', right, PY + 188, {
+  text(ctx, say(net < 0 ? 'settle.lost' : 'settle.kept'), right, PY + 188, {
     size: 14, color: '#8a8070', align: 'right', weight: 600,
   });
 }
 
 function drawCounts(ctx, record) {
   const stats = [
-    { label: 'served',  value: record.served,   color: '#2dbd8a' },
-    { label: 'left',    value: record.walkouts, color: '#ef476f' },
-    { label: 'unpaid',  value: record.unpaid,   color: '#e08b00' },
-    { label: 'covered', value: record.covered,  color: '#3d8bfd' },
+    { label: say('settle.served'),  value: record.served,   color: '#2dbd8a' },
+    { label: say('settle.left'),    value: record.walkouts, color: '#ef476f' },
+    { label: say('settle.unpaid'),  value: record.unpaid,   color: '#e08b00' },
+    { label: say('settle.covered'), value: record.covered,  color: '#3d8bfd' },
   ];
   stats.forEach((s, i) => {
     const sx = PX + 40 + i * 108;
@@ -115,11 +116,11 @@ function drawCounts(ctx, record) {
 }
 
 function drawFaces(ctx, record) {
-  text(ctx, 'WHO CAME IN', PX + 40, PY + 306, { size: 14, color: '#8a8070', weight: 800 });
+  text(ctx, say('settle.whoCame'), PX + 40, PY + 306, { size: 14, color: '#8a8070', weight: 800 });
   const entries = Object.entries(record.met).sort((a, b) => b[1] - a[1]).slice(0, 5);
 
   if (entries.length === 0) {
-    text(ctx, 'Nobody came in today.', PX + 40, PY + 350, {
+    text(ctx, say('settle.nobody'), PX + 40, PY + 350, {
       size: 17, color: '#b5ab99', weight: 600,
     });
     return;
@@ -148,7 +149,7 @@ function drawFaces(ctx, record) {
 }
 
 function drawUpgrades(ctx, offers, wallet) {
-  text(ctx, 'RUN THE SHOP', COL_R, PY + 92, { size: 14, color: '#8a8070', weight: 800 });
+  text(ctx, say('settle.runShop'), COL_R, PY + 92, { size: 14, color: '#8a8070', weight: 800 });
   circle(ctx, COL_R + ROW_W - 84, PY + 86, 11, '#ffd166');
   text(ctx, wallet.money.toLocaleString(), COL_R + ROW_W - 68, PY + 93, {
     size: 18, color: wallet.money < 0 ? '#c22a3f' : '#2b2b33', weight: 800,
@@ -156,7 +157,7 @@ function drawUpgrades(ctx, offers, wallet) {
 
   if (offers.length === 0) {
     fillRound(ctx, COL_R, ROW_TOP, ROW_W, ROW_H, 12, '#f1e8d8');
-    text(ctx, 'The shop has everything it needs.', COL_R + 18, ROW_TOP + 37, {
+    text(ctx, say('settle.allDone'), COL_R + 18, ROW_TOP + 37, {
       size: 16, color: '#b5ab99', weight: 600,
     });
     return;
@@ -177,8 +178,8 @@ function drawUpgrades(ctx, offers, wallet) {
     }
 
     const title = afford ? (o.refund ? '#8d4a63' : '#1f6f52') : '#8a8070';
-    text(ctx, o.label, r.x + 14, r.y + 25, { size: 15, color: title, weight: 800 });
-    text(ctx, o.hint, r.x + 14, r.y + 45, { size: 12, color: '#9a9080', weight: 600 });
+    text(ctx, nameOf(o), r.x + 14, r.y + 25, { size: 15, color: title, weight: 800 });
+    text(ctx, hintOf(o), r.x + 14, r.y + 45, { size: 12, color: '#9a9080', weight: 600 });
 
     if (o.max > 1) {
       text(ctx, `${o.level}/${o.max}`, r.x + r.w - 14, r.y + 45, {
@@ -196,7 +197,7 @@ function drawUpgrades(ctx, offers, wallet) {
     // What this choice costs every day from now on.
     if (o.daily) {
       const sign = o.daily > 0 ? '+' : '';
-      text(ctx, `${sign}${o.daily.toLocaleString()}/day`, r.x + r.w - 14, free ? r.y + 27 : r.y + 45, {
+      text(ctx, `${sign}${o.daily.toLocaleString()}${say('settle.perDay')}`, r.x + r.w - 14, free ? r.y + 27 : r.y + 45, {
         size: 12, color: o.daily > 0 ? '#c2593f' : '#1f6f52', align: 'right', weight: 700,
       });
     }
@@ -206,7 +207,7 @@ function drawUpgrades(ctx, offers, wallet) {
 export function drawClosingBanner(ctx) {
   const w = 300;
   fillRound(ctx, WORLD_W / 2 - w / 2, 84, w, 46, 12, 'rgba(192,68,47,.92)');
-  text(ctx, 'LAST ORDERS', WORLD_W / 2, 114, {
+  text(ctx, say('day.lastOrders'), WORLD_W / 2, 114, {
     size: 22, color: '#fff', align: 'center', weight: 800,
   });
 }

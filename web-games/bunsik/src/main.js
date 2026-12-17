@@ -30,6 +30,11 @@ import { createProgress, derive, offers, buy } from './sim/progress.js';
 import { pickStore, loadGame, saveGame, applySave } from './save.js';
 import { loadSheets } from './render/atlas.js';
 import { gameplayStart, gameplayStop } from './sdk.js';
+import { drawStart, hitStart } from './render/start.js';
+import { shopSize, DEFAULT_SHOP_SIZE } from './data/shops.js';
+import { OWNER_CHOICES } from './data/sprites.js';
+import { setLang, detectLang, getLang } from './i18n.js';
+import { say } from './i18n.js';
 
 const STEP = 1 / 60;
 const MAX_FRAME = 0.25;
@@ -81,7 +86,25 @@ const game = {
   pending: [],
   actionCooldown: 0,
   elapsed: 0,
+  // 'start' until the shop is opened for the first time. A returning player
+  // never sees it: their shop is already chosen and already running.
+  phase: 'start',
+  choice: { lang: 'en', owner: OWNER_CHOICES[0], size: DEFAULT_SHOP_SIZE },
 };
+
+// Takes the choices off the opening screen and makes them the shop. The money
+// comes from the size: the bigger the place, the more of it the deposit and
+// the fit-out already swallowed.
+function openShop() {
+  game.progress.shop = { size: game.choice.size, owner: game.choice.owner };
+  game.wallet.money = shopSize(game.choice.size).startingMoney;
+  game.player.look.sprite = game.choice.owner;
+  game.phase = 'playing';
+  refreshShop();
+  snapshotWallet(game.day, game.wallet);
+  saveGame(game, game.store);
+  gameplayStart();
+}
 
 function nearestParty(x, y, radius) {
   let best = null;
@@ -184,6 +207,19 @@ function update(dt) {
   game.elapsed += dt;
   const world = game.world;
 
+  if (game.phase === 'start') {
+    const press = consumePress();
+    if (!press) return;
+    if (press.confirm) { openShop(); return; }
+    const hit = hitStart(press.x, press.y);
+    if (!hit) return;
+    if (hit.open) openShop();
+    else if (hit.lang) game.choice.lang = setLang(hit.lang);
+    else if (hit.owner) game.choice.owner = hit.owner;
+    else if (hit.size) game.choice.size = hit.size;
+    return;
+  }
+
   if (game.day.phase === 'settlement') {
     const press = consumePress();
     if (!press) return;
@@ -255,7 +291,7 @@ function drawHud() {
   // day and remaining service time
   const d = game.day;
   fillRound(ctx, WORLD_W / 2 - 132, 16, 264, 50, 12, 'rgba(24,18,14,.72)');
-  text(ctx, `DAY ${d.number}`, WORLD_W / 2 - 112, 48, { size: 20, color: '#fff', weight: 800 });
+  text(ctx, say('hud.day', { n: d.number }), WORLD_W / 2 - 112, 48, { size: 20, color: '#fff', weight: 800 });
   const barX = WORLD_W / 2 - 18;
   const t01 = d.phase === 'service' ? d.clock / DAY_LENGTH : 0;
   meter(ctx, barX, 34, 128, 12, t01,
@@ -265,7 +301,7 @@ function drawHud() {
     const a = 0.55 + Math.sin(game.elapsed * 3) * 0.2;
     ctx.save();
     ctx.globalAlpha = a;
-    text(ctx, 'Hold anywhere to move', WORLD_W / 2, WORLD_H - 34, {
+    text(ctx, say('hud.hint'), WORLD_W / 2, WORLD_H - 34, {
       size: 24, color: '#fff', stroke: 'rgba(0,0,0,.6)', align: 'center', weight: 700,
     });
     ctx.restore();
@@ -282,6 +318,12 @@ function render() {
   ctx.beginPath();
   ctx.rect(0, 0, WORLD_W, WORLD_H);
   ctx.clip();
+
+  if (game.phase === 'start') {
+    drawStart(ctx, game.choice, game.elapsed);
+    ctx.restore();
+    return;
+  }
 
   drawFloor(ctx);
   drawKitchen(ctx, game.kitchen, game.derived);
@@ -368,10 +410,19 @@ game.world = {
 };
 loadSheets();
 game.store = pickStore();
-applySave(game, loadGame(game.store));
-refreshShop();
-snapshotWallet(game.day, game.wallet);
-gameplayStart();
+if (applySave(game, loadGame(game.store))) {
+  // There is a shop already. Walk straight back into it.
+  game.phase = 'playing';
+  game.choice = { lang: getLang(), ...game.progress.shop };
+  game.player.look.sprite = game.progress.shop.owner;
+  refreshShop();
+  snapshotWallet(game.day, game.wallet);
+  gameplayStart();
+} else {
+  game.choice.lang = setLang(detectLang());
+  refreshShop();
+  snapshotWallet(game.day, game.wallet);
+}
 resize();
 initInput(canvas, toWorld);
 requestAnimationFrame(frame);

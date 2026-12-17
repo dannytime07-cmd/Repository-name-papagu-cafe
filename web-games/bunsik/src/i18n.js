@@ -1,0 +1,138 @@
+// What the game says, in English and Korean.
+//
+// English is the default because the portal requires it. Korean is offered on
+// the first screen and remembered with the save, so the choice is the
+// player's and not the browser's guess.
+//
+// Strings that already live beside their data — a dish's name, a customer's
+// name — are read with `nameOf` rather than duplicated here, so adding a dish
+// never means editing this file.
+
+import { sdk } from './sdk.js';
+
+export const LANGS = ['en', 'ko'];
+export const LANG_LABELS = { en: 'English', ko: '한국어' };
+
+const STRINGS = {
+  en: {
+    'hud.day': 'DAY {n}',
+    'hud.hint': 'Hold anywhere to move',
+    'shop.takeaway': 'TAKEAWAY',
+    'shop.full': 'FULL',
+    'day.lastOrders': 'LAST ORDERS',
+
+    'settle.closed': 'DAY {n} CLOSED',
+    'settle.takings': 'takings',
+    'settle.costs': 'rent, wages and upkeep',
+    'settle.kept': 'kept today',
+    'settle.lost': 'lost today',
+    'settle.served': 'served',
+    'settle.left': 'left',
+    'settle.unpaid': 'unpaid',
+    'settle.covered': 'covered',
+    'settle.whoCame': 'WHO CAME IN',
+    'settle.runShop': 'RUN THE SHOP',
+    'settle.openTomorrow': 'OPEN TOMORROW',
+    'settle.nobody': 'Nobody came in today.',
+    'settle.allDone': 'The shop has everything it needs.',
+    'settle.perDay': '/day',
+
+    'party.covered': 'covered',
+    'party.unpaid': 'left unpaid',
+
+    'start.title': 'TTEOKBOKKI TYCOON',
+    'start.language': 'LANGUAGE',
+    'start.owner': 'WHO ARE YOU',
+    'start.size': 'WHAT YOU SIGNED FOR',
+    'start.begin': 'OPEN THE SHOP',
+    'start.money': 'money to start',
+    'start.rent': 'rent a day',
+    'start.seats': 'seats',
+    'start.staff': 'staff you can hire',
+    'start.pyeong': '{n} pyeong',
+  },
+  ko: {
+    'hud.day': '{n}일차',
+    'hud.hint': '아무 데나 누른 채로 움직이기',
+    'shop.takeaway': '포장',
+    'shop.full': '가득',
+    'day.lastOrders': '마감 준비',
+
+    'settle.closed': '{n}일차 영업 종료',
+    'settle.takings': '판 돈',
+    'settle.costs': '월세와 인건비',
+    'settle.kept': '오늘 남은 돈',
+    'settle.lost': '오늘 까먹은 돈',
+    'settle.served': '대접함',
+    'settle.left': '그냥 감',
+    'settle.unpaid': '안 내고 감',
+    'settle.covered': '대신 내줌',
+    'settle.whoCame': '오늘 온 사람들',
+    'settle.runShop': '가게 꾸리기',
+    'settle.openTomorrow': '내일 열기',
+    'settle.nobody': '오늘은 아무도 안 왔다.',
+    'settle.allDone': '더 들일 것이 없다.',
+    'settle.perDay': '/일',
+
+    'party.covered': '대신 내줌',
+    'party.unpaid': '안 내고 감',
+
+    'start.title': '떡볶이 타이쿤',
+    'start.language': '언어',
+    'start.owner': '당신은 누구인가',
+    'start.size': '어떤 가게를 얻었나',
+    'start.begin': '가게 문 열기',
+    'start.money': '시작 자금',
+    'start.rent': '하루 월세',
+    'start.seats': '자리',
+    'start.staff': '쓸 수 있는 알바',
+    'start.pyeong': '{n}평',
+  },
+};
+
+let current = 'en';
+
+export function getLang() { return current; }
+
+export function setLang(lang) {
+  if (LANGS.includes(lang)) current = lang;
+  return current;
+}
+
+// What to start in before the player has said. The portal knows where they
+// are; the browser is the fallback. Either way they can change it on the
+// first screen, and that choice sticks.
+export function detectLang() {
+  try {
+    const locale = sdk()?.user?.systemInfo?.countryCode
+      || (typeof navigator !== 'undefined' && navigator.language);
+    if (typeof locale === 'string' && locale.toLowerCase().startsWith('ko')) return 'ko';
+    if (locale === 'KR') return 'ko';
+  } catch { /* no portal, no browser */ }
+  return 'en';
+}
+
+export function say(key, vars) {
+  const table = STRINGS[current] || STRINGS.en;
+  let s = table[key] ?? STRINGS.en[key] ?? key;
+  if (vars) {
+    for (const [k, v] of Object.entries(vars)) s = s.replace(`{${k}}`, v);
+  }
+  return s;
+}
+
+// A name that lives next to its own data: dishes, customers, shop sizes.
+export function nameOf(thing) {
+  if (!thing) return '';
+  return (current === 'ko' && thing.labelKo) || thing.label || '';
+}
+
+export function hintOf(thing) {
+  if (!thing) return '';
+  return (current === 'ko' && thing.hintKo) || thing.hint || '';
+}
+
+export function blurbOf(thing) {
+  if (!thing) return '';
+  return (current === 'ko' && thing.blurbKo) || thing.blurb || '';
+}

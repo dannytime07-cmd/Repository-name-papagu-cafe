@@ -7,6 +7,8 @@
 import { UPGRADES, UPGRADE_IDS, costAt, maxLevel, valueAt } from '../data/upgrades.js';
 import { ORDER_MODES, PAY_MODES, STAFF, ROBOT } from '../data/operations.js';
 import { MENU } from '../data/menu.js';
+import { shopSize, DEFAULT_SHOP_SIZE } from '../data/shops.js';
+import { OWNER_CHOICES } from '../data/sprites.js';
 
 export function createProgress() {
   const levels = {};
@@ -14,6 +16,8 @@ export function createProgress() {
   return {
     levels,
     ops: { order: 'inperson', pay: 'inperson', staff: 0, robots: 0 },
+    // Chosen before the first customer, and never changed after.
+    shop: { size: DEFAULT_SHOP_SIZE, owner: OWNER_CHOICES[0] },
   };
 }
 
@@ -27,6 +31,7 @@ export function priceOf(progress, id) {
 
 export function derive(progress) {
   const ops = progress.ops;
+  const size = shopSize(progress.shop?.size);
   const dishes = new Set();
   for (const dish of Object.values(MENU)) {
     if (!dish.unlockCost || valueAt(dish.id, levelOf(progress, dish.id))) dishes.add(dish.id);
@@ -36,7 +41,16 @@ export function derive(progress) {
   const payMode = PAY_MODES[ops.pay];
   return {
     dishes,
-    tableCount: valueAt('tables', levelOf(progress, 'tables')),
+    size,
+    owner: progress.shop?.owner || OWNER_CHOICES[0],
+    // The shop came with tables; the upgrade adds to them, up to what the
+    // floor can physically hold.
+    tableCount: Math.min(size.tables + valueAt('tables', levelOf(progress, 'tables')),
+      size.maxTables),
+    barCount: size.barSeats,
+    staffMax: size.staffMax,
+    robotMax: size.robotMax,
+    rent: size.dailyRent,
     cookMult: valueAt('griddle', levelOf(progress, 'griddle')),
     outputCap: valueAt('pass', levelOf(progress, 'pass')),
     playerSpeed: valueAt('shoes', levelOf(progress, 'shoes')),
@@ -45,7 +59,7 @@ export function derive(progress) {
     payMode,
     staff: ops.staff,
     robots: ops.robots,
-    dailyCost: ops.staff * STAFF.dailyWage + ops.robots * ROBOT.dailyUpkeep,
+    dailyCost: size.dailyRent + ops.staff * STAFF.dailyWage + ops.robots * ROBOT.dailyUpkeep,
   };
 }
 
@@ -53,6 +67,7 @@ export function derive(progress) {
 
 export function buy(progress, id, wallet) {
   const ops = progress.ops;
+  const size = shopSize(progress.shop?.size);
 
   if (id === 'order_kiosk') {
     if (ops.order === 'kiosk' || wallet.money < ORDER_MODES.kiosk.cost) return false;
@@ -67,7 +82,7 @@ export function buy(progress, id, wallet) {
     return true;
   }
   if (id === 'staff') {
-    if (ops.staff >= STAFF.max || wallet.money < STAFF.hireCost) return false;
+    if (ops.staff >= size.staffMax || wallet.money < STAFF.hireCost) return false;
     wallet.money -= STAFF.hireCost;
     ops.staff += 1;
     return true;
@@ -78,7 +93,7 @@ export function buy(progress, id, wallet) {
     return true;
   }
   if (id === 'robot') {
-    if (ops.robots >= ROBOT.max || wallet.money < ROBOT.cost) return false;
+    if (ops.robots >= size.robotMax || wallet.money < ROBOT.cost) return false;
     wallet.money -= ROBOT.cost;
     ops.robots += 1;
     return true;
@@ -93,51 +108,60 @@ export function buy(progress, id, wallet) {
 
 // --- what to show on the settlement screen --------------------------------
 
+// An offer carries both names, so the settlement screen can be read in
+// either language without this file knowing which one is on.
+function named(src) {
+  return { label: src.label, labelKo: src.labelKo, hint: src.hint, hintKo: src.hintKo };
+}
+
 function opsOffers(progress) {
   const ops = progress.ops;
+  const size = shopSize(progress.shop?.size);
   const list = [];
 
   if (ops.order !== 'kiosk') {
     list.push({
-      id: 'order_kiosk', label: ORDER_MODES.kiosk.label, hint: ORDER_MODES.kiosk.hint,
+      id: 'order_kiosk', ...named(ORDER_MODES.kiosk),
       price: ORDER_MODES.kiosk.cost, level: 0, max: 1, daily: 0,
     });
   }
   if (ops.pay !== 'kiosk') {
     list.push({
-      id: 'pay_kiosk', label: PAY_MODES.kiosk.label, hint: PAY_MODES.kiosk.hint,
+      id: 'pay_kiosk', ...named(PAY_MODES.kiosk),
       price: PAY_MODES.kiosk.cost, level: 0, max: 1, daily: 0,
     });
   }
-  if (ops.staff < STAFF.max) {
+  if (ops.staff < size.staffMax) {
     list.push({
-      id: 'staff', label: STAFF.label, hint: STAFF.hint,
-      price: STAFF.hireCost, level: ops.staff, max: STAFF.max, daily: STAFF.dailyWage,
+      id: 'staff', ...named(STAFF),
+      price: STAFF.hireCost, level: ops.staff, max: size.staffMax, daily: STAFF.dailyWage,
     });
   }
   if (ops.staff > 0) {
     list.push({
-      id: 'staff_fire', label: 'Let A Part-Timer Go',
+      id: 'staff_fire', label: 'Let A Part-Timer Go', labelKo: '알바 내보내기',
       hint: 'Saves the daily wage from tomorrow.',
-      price: 0, level: ops.staff, max: STAFF.max, daily: -STAFF.dailyWage, refund: true,
+      hintKo: '내일부터 일당이 안 나간다.',
+      price: 0, level: ops.staff, max: size.staffMax, daily: -STAFF.dailyWage, refund: true,
     });
   }
-  if (ops.robots < ROBOT.max) {
+  if (ops.robots < size.robotMax) {
     list.push({
-      id: 'robot', label: ROBOT.label, hint: ROBOT.hint,
-      price: ROBOT.cost, level: ops.robots, max: ROBOT.max, daily: ROBOT.dailyUpkeep,
+      id: 'robot', ...named(ROBOT),
+      price: ROBOT.cost, level: ops.robots, max: size.robotMax, daily: ROBOT.dailyUpkeep,
     });
   }
   return list;
 }
 
 function equipmentOffers(progress) {
+  const d = derive(progress);
   return UPGRADE_IDS
     .filter((id) => !isMaxed(progress, id))
+    .filter((id) => id !== 'tables' || d.tableCount < d.size.maxTables)
     .map((id) => ({
       id,
-      label: UPGRADES[id].label,
-      hint: UPGRADES[id].hint,
+      ...named(UPGRADES[id]),
       price: priceOf(progress, id),
       level: levelOf(progress, id),
       max: maxLevel(id),

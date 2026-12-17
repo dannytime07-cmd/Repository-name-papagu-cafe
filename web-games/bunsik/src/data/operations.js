@@ -9,7 +9,9 @@ export const ORDER_MODES = {
   inperson: {
     id: 'inperson',
     label: 'Take Orders Yourself',
+    labelKo: '직접 주문 받기',
     hint: 'Costs you time. People like it.',
+    hintKo: '손이 묶인다. 대신 손님이 좋아한다.',
     cost: 0,
     needsVisit: true,     // somebody has to walk over before they can order
     satisfaction: 1.06,
@@ -17,7 +19,9 @@ export const ORDER_MODES = {
   kiosk: {
     id: 'kiosk',
     label: 'Install An Order Kiosk',
+    labelKo: '주문 키오스크 놓기',
     hint: 'Frees your hands. Some people struggle with it.',
+    hintKo: '손이 풀린다. 못 다루는 손님도 있다.',
     cost: 24000,
     needsVisit: false,
     satisfaction: 0.96,
@@ -28,7 +32,9 @@ export const PAY_MODES = {
   inperson: {
     id: 'inperson',
     label: 'Take Payment Yourself',
+    labelKo: '직접 계산하기',
     hint: 'They hold the table until you come. Tips are better.',
+    hintKo: '올 때까지 자리를 잡고 있다. 대신 팁이 낫다.',
     cost: 0,
     needsVisit: true,
     tipMult: 1,
@@ -37,7 +43,9 @@ export const PAY_MODES = {
   kiosk: {
     id: 'kiosk',
     label: 'Install A Payment Kiosk',
+    labelKo: '결제 키오스크 놓기',
     hint: 'They pay and go. Almost nobody tips a machine.',
+    hintKo: '내고 바로 나간다. 기계에 팁 주는 사람은 거의 없다.',
     cost: 19000,
     needsVisit: false,
     tipMult: 0.4,
@@ -50,7 +58,9 @@ export const PAY_MODES = {
 export const STAFF = {
   id: 'staff',
   label: 'Hire A Part-Timer',
+  labelKo: '알바 쓰기',
   hint: 'Serves and takes orders. Paid every day.',
+  hintKo: '주문도 받고 서빙도 한다. 일당은 매일 나간다.',
   hireCost: 5000,
   dailyWage: 11000,
   max: 3,
@@ -64,7 +74,9 @@ export const STAFF = {
 export const ROBOT = {
   id: 'robot',
   label: 'Buy A Serving Robot',
+  labelKo: '서빙 로봇 들이기',
   hint: 'Big cost once, cheap after. It only carries food.',
+  hintKo: '한 번 크게 들고 그 뒤로는 싸다. 나르기만 한다.',
   cost: 52000,
   dailyUpkeep: 1400,
   max: 2,

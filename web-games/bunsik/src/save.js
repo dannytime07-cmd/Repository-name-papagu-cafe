@@ -12,6 +12,9 @@ import { dataModule } from './sdk.js';
 import { UPGRADE_IDS } from './data/upgrades.js';
 import { maxLevel } from './data/upgrades.js';
 import { ORDER_MODES, PAY_MODES, STAFF, ROBOT } from './data/operations.js';
+import { SHOP_SIZES, DEFAULT_SHOP_SIZE } from './data/shops.js';
+import { OWNER_CHOICES } from './data/sprites.js';
+import { LANGS, getLang, setLang } from './i18n.js';
 
 export const SAVE_KEY = 'bunsik.save';
 export const SAVE_VERSION = 1;
@@ -69,6 +72,8 @@ export function serialize(game) {
     },
     levels: { ...p.levels },
     ops: { ...p.ops },
+    shop: { ...p.shop },
+    lang: getLang(),
   };
 }
 
@@ -114,6 +119,16 @@ export function deserialize(text) {
   const ro = raw.ops;
   if (!ro || typeof ro !== 'object') return null;
   if (!ORDER_MODES[ro.order] || !PAY_MODES[ro.pay]) return null;
+  // A save made before the shop could be chosen simply gets the default one,
+  // for the same reason an unknown upgrade track does: an update must not
+  // throw away a shop somebody has been running.
+  const rs = raw.shop && typeof raw.shop === 'object' ? raw.shop : {};
+  const shop = {
+    size: SHOP_SIZES[rs.size] ? rs.size : DEFAULT_SHOP_SIZE,
+    owner: OWNER_CHOICES.includes(rs.owner) ? rs.owner : OWNER_CHOICES[0],
+  };
+  const lang = LANGS.includes(raw.lang) ? raw.lang : null;
+
   const staff = intIn(ro.staff, 0, STAFF.max);
   const robots = intIn(ro.robots, 0, ROBOT.max);
   if (staff === null || robots === null) return null;
@@ -124,6 +139,8 @@ export function deserialize(text) {
     wallet,
     levels,
     ops: { order: ro.order, pay: ro.pay, staff, robots },
+    shop,
+    lang,
   };
 }
 
@@ -159,6 +176,8 @@ export function applySave(game, state) {
   Object.assign(game.wallet, state.wallet);
   game.progress.levels = { ...game.progress.levels, ...state.levels };
   game.progress.ops = { ...game.progress.ops, ...state.ops };
+  game.progress.shop = { ...game.progress.shop, ...state.shop };
+  if (state.lang) setLang(state.lang);
   game.day.number = state.day;
   return true;
 }
