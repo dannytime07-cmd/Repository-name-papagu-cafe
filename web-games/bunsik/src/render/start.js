@@ -16,6 +16,7 @@ import { drawCharacter, makeLook } from './character.js';
 import { drawBackground } from './atlas.js';
 import { OWNER_CHOICES } from '../data/sprites.js';
 import { SHOP_SIZE_IDS, SHOP_SIZES, shopSize, seatsOf } from '../data/shops.js';
+import { SHOP_LOOKS, LOOK_IDS } from '../data/looks.js';
 import { ORDER_MODES, PAY_MODES, STAFF } from '../data/operations.js';
 import { WORLD_W, WORLD_H } from '../sim/layout.js';
 import { say, nameOf, blurbOf, LANGS, LANG_LABELS } from '../i18n.js';
@@ -26,6 +27,9 @@ const FAINT = '#c3b9ab';
 const ACCENT = '#c0442f';
 
 const LANG = { w: 104, h: 34, y: 24, gap: 8, right: 26 };
+// Mirrored across from the languages. The room you pick is the one already
+// painted behind this screen, so the choice shows itself as you make it.
+const LOOK = { w: 104, h: 34, y: 24, gap: 8, left: 26 };
 const OWNER = { w: 96, h: 116, gap: 12, y: 116 };
 const SIZE = { w: 300, h: 186, gap: 24, y: 262 };
 const OPS = { w: 300, h: 92, gap: 24, y: 480 };
@@ -45,6 +49,9 @@ const sizeX = row(SHOP_SIZE_IDS.length, SIZE.w, SIZE.gap);
 const opsX = row(3, OPS.w, OPS.gap);
 
 export function langRect(i) { return { x: langX(i), y: LANG.y, w: LANG.w, h: LANG.h }; }
+export function lookRect(i) {
+  return { x: LOOK.left + i * (LOOK.w + LOOK.gap), y: LOOK.y, w: LOOK.w, h: LOOK.h };
+}
 export function ownerRect(i) { return { x: ownerX(i), y: OWNER.y, w: OWNER.w, h: OWNER.h }; }
 export function sizeRect(i) { return { x: sizeX(i), y: SIZE.y, w: SIZE.w, h: SIZE.h }; }
 
@@ -134,6 +141,9 @@ function inside(r, x, y) {
 // What the press landed on, or nothing.
 export function hitStart(x, y, choice) {
   if (inside(OPEN_BUTTON, x, y)) return { open: true };
+  for (let i = 0; i < LOOK_IDS.length; i++) {
+    if (inside(lookRect(i), x, y)) return { look: LOOK_IDS[i] };
+  }
   for (let i = 0; i < LANGS.length; i++) {
     if (inside(langRect(i), x, y)) return { lang: LANGS[i] };
   }
@@ -172,7 +182,7 @@ function chosenRing(ctx, r) {
 }
 
 export function drawStart(ctx, choice, time) {
-  if (!drawBackground(ctx, WORLD_W, WORLD_H)) {
+  if (!drawBackground(ctx, WORLD_W, WORLD_H, choice.look)) {
     ctx.fillStyle = '#efe6d8';
     ctx.fillRect(0, 0, WORLD_W, WORLD_H);
   }
@@ -184,6 +194,7 @@ export function drawStart(ctx, choice, time) {
   });
 
   drawLangs(ctx, choice.lang);
+  drawLooks(ctx, choice.look);
   heading(ctx, say('start.owner'), 102);
   drawOwners(ctx, choice.owner, time);
   heading(ctx, say('start.size'), 246);
@@ -200,6 +211,17 @@ function drawLangs(ctx, lang) {
     const on = LANGS[i] === lang;
     fillRound(ctx, r.x, r.y, r.w, r.h, 17, on ? ACCENT : '#e7ddcd');
     text(ctx, LANG_LABELS[LANGS[i]], r.x + r.w / 2, r.y + r.h / 2 + 5, {
+      size: 15, color: on ? '#fff' : MUTED, align: 'center', weight: 700,
+    });
+  }
+}
+
+function drawLooks(ctx, look) {
+  for (let i = 0; i < LOOK_IDS.length; i++) {
+    const r = lookRect(i);
+    const on = LOOK_IDS[i] === look;
+    fillRound(ctx, r.x, r.y, r.w, r.h, 17, on ? ACCENT : '#e7ddcd');
+    text(ctx, nameOf(SHOP_LOOKS[LOOK_IDS[i]]), r.x + r.w / 2, r.y + r.h / 2 + 5, {
       size: 15, color: on ? '#fff' : MUTED, align: 'center', weight: 700,
     });
   }

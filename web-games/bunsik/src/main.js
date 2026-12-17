@@ -4,7 +4,7 @@
 // The world is a fixed 1280x720 and is letterboxed into whatever space the
 // portal iframe gives us.
 
-import { WORLD_W, WORLD_H, openTables } from './sim/layout.js';
+import { WORLD_W, WORLD_H, openTables, useLook } from './sim/layout.js';
 import { createKitchen, updateKitchen, tryPickup, tryDeposit } from './sim/kitchen.js';
 import { createWallet } from './sim/economy.js';
 import {
@@ -32,6 +32,7 @@ import { loadSheets } from './render/atlas.js';
 import { gameplayStart, gameplayStop } from './sdk.js';
 import { drawStart, hitStart, settle, inHandOf } from './render/start.js';
 import { shopSize, DEFAULT_SHOP_SIZE } from './data/shops.js';
+import { DEFAULT_LOOK, shopLook } from './data/looks.js';
 import { OWNER_CHOICES } from './data/sprites.js';
 import { setLang, detectLang, getLang } from './i18n.js';
 import { say } from './i18n.js';
@@ -90,7 +91,7 @@ const game = {
   // never sees it: their shop is already chosen and already running.
   phase: 'start',
   choice: {
-    lang: 'en', owner: OWNER_CHOICES[0], size: DEFAULT_SHOP_SIZE,
+    lang: 'en', owner: OWNER_CHOICES[0], size: DEFAULT_SHOP_SIZE, look: DEFAULT_LOOK,
     staff: 0, order: 'inperson', pay: 'inperson',
   },
 };
@@ -100,7 +101,11 @@ const game = {
 // the fit-out already swallowed.
 function openShop() {
   const c = game.choice;
-  game.progress.shop = { size: c.size, owner: c.owner };
+  game.progress.shop = { size: c.size, owner: c.owner, look: c.look };
+  // The room has to be standing before the kitchen is built in it: the stoves
+  // and the ingredient bins sit on whichever counter this picture has.
+  useLook(c.look);
+  game.kitchen = createKitchen();
   game.progress.ops = { ...game.progress.ops, order: c.order, pay: c.pay, staff: c.staff };
   // Whatever the shop was set up with was paid for out of the same money, so
   // what is left is what there is to trade with.
@@ -140,7 +145,7 @@ function updatePlayer(dt) {
     if (dir.x > 0.1) pl.facing = 1;
   }
   pl.x = clamp(pl.x, 40, WORLD_W - 40);
-  pl.y = clamp(pl.y, 215, WORLD_H - 30);
+  pl.y = clamp(pl.y, shopLook(game.progress.shop.look).backWall, WORLD_H - 30);
 
   game.actionCooldown = Math.max(0, game.actionCooldown - dt);
   if (game.actionCooldown > 0) return;
@@ -255,7 +260,10 @@ function update(dt) {
   consumePress();   // presses in the shop are movement, not UI
 
   updatePlayer(dt);
-  updateKitchen(game.kitchen, dt, game.derived);
+  // Who is actually standing at a stove. A serving robot carries plates; it
+  // does not cook, so it is not on this list.
+  const cooks = [game.player, ...game.helpers.filter((h) => h.kind === 'staff')];
+  updateKitchen(game.kitchen, dt, game.derived, cooks);
   updateSpawns(dt);
   updateHelpers(game.helpers, dt, world, game.kitchen, game.derived);
   for (const p of game.parties) updateParty(p, dt, world);
@@ -351,7 +359,7 @@ function render() {
     return;
   }
 
-  drawFloor(ctx);
+  drawFloor(ctx, game.progress.shop.look);
   drawKitchen(ctx, game.kitchen, game.derived);
   drawStools(ctx, game.derived);
 
@@ -440,6 +448,8 @@ if (applySave(game, loadGame(game.store))) {
   // There is a shop already. Walk straight back into it.
   game.phase = 'playing';
   game.choice = { lang: getLang(), ...game.progress.shop, ...game.progress.ops };
+  useLook(game.progress.shop.look);
+  game.kitchen = createKitchen();
   game.player.look.sprite = game.progress.shop.owner;
   refreshShop();
   snapshotWallet(game.day, game.wallet);

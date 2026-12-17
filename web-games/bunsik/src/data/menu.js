@@ -9,12 +9,18 @@
 // number becomes an upgrade the player buys, generated in upgrades.js.
 
 export const STATIONS = {
-  pan:     { id: 'pan',     label: 'Griddle' },
-  pot:     { id: 'pot',     label: 'Stock Pot' },
-  prep:    { id: 'prep',    label: 'Prep Counter' },
-  steamer: { id: 'steamer', label: 'Steamer' },
-  fryer:   { id: 'fryer',   label: 'Fryer' },
-  fridge:  { id: 'fridge',  label: 'Drinks Fridge' },
+  // `tending` is how fast a station works with nobody standing at it, as a
+  // share of its proper speed. It is not a difficulty knob: it is what the
+  // cooking actually is. Nothing stirs itself on a griddle and nothing chops
+  // itself on a board, so those stop dead. A fryer will go on frying without
+  // you, badly. A pot of stock and a steamer genuinely do not need you, and a
+  // fridge never did.
+  pan:     { id: 'pan',     label: 'Griddle',       labelKo: '철판',   verb: 'Frying',   verbKo: '볶는 중',   tending: 0 },
+  pot:     { id: 'pot',     label: 'Stock Pot',     labelKo: '냄비',   verb: 'Simmering', verbKo: '끓는 중',   tending: 0.9 },
+  prep:    { id: 'prep',    label: 'Prep Counter',  labelKo: '조리대', verb: 'Chopping', verbKo: '써는 중',   tending: 0 },
+  steamer: { id: 'steamer', label: 'Steamer',       labelKo: '찜기',   verb: 'Steaming', verbKo: '찌는 중',   tending: 1 },
+  fryer:   { id: 'fryer',   label: 'Fryer',         labelKo: '튀김기', verb: 'Frying',   verbKo: '튀기는 중', tending: 0.3 },
+  fridge:  { id: 'fridge',  label: 'Drinks Fridge', labelKo: '음료 냉장고', verb: 'Pouring', verbKo: '따르는 중', tending: 1 },
 };
 
 export const STATION_IDS = Object.keys(STATIONS);

@@ -8,7 +8,7 @@
 import { STAFF, ROBOT } from '../data/operations.js';
 import { makeLook } from '../render/character.js';
 import { MENU } from '../data/menu.js';
-import { tryPickup } from './kitchen.js';
+import { tryPickup, needsTending } from './kitchen.js';
 import { needsOrderTaken, needsCollecting, tryTakeOrder, tryCollect, tryServe } from './customer.js';
 import { seatPos } from './layout.js';
 
@@ -132,10 +132,17 @@ export function updateHelpers(helpers, dt, world, kitchen, d) {
       h.task = pickTask(h, world, kitchen, helpers, d);
     }
     if (!h.task) {
+      // With nothing to carry, a part-timer goes and works a stove rather
+      // than standing about. It is the whole reason to hire one: a griddle
+      // cooks nothing unless somebody is at it, and you cannot be.
+      const st = h.kind === 'staff' ? needsTending(kitchen, d) : null;
       const home = h.kind === 'staff' ? STAFF_HOME : ROBOT_HOME;
-      moveTo(h, home.x, home.y, dt);
+      const to = st ? { x: st.x, y: st.y + 44 } : home;
+      moveTo(h, to.x, to.y, dt);
+      h.tending = !!st;
       continue;
     }
+    h.tending = false;
 
     const task = h.task;
     const target = task.type === 'deliver' && !h.carry

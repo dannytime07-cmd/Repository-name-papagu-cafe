@@ -19,6 +19,7 @@ const STRINGS = {
     'hud.hint': 'Hold anywhere to move',
     'shop.takeaway': 'TAKEAWAY',
     'shop.full': 'FULL',
+    'kitchen.comeHere': 'Needs you',
     'day.lastOrders': 'LAST ORDERS',
 
     'settle.closed': 'DAY {n} CLOSED',
@@ -65,6 +66,7 @@ const STRINGS = {
     'hud.hint': '아무 데나 누른 채로 움직이기',
     'shop.takeaway': '포장',
     'shop.full': '가득',
+    'kitchen.comeHere': '손이 필요해',
     'day.lastOrders': '마감 준비',
 
     'settle.closed': '{n}일차 영업 종료',

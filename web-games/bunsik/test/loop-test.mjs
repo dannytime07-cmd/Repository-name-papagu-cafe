@@ -30,6 +30,10 @@ import {
   settle, inHandOf, fixedCostOf, canAfford, upfrontOf, opsRect,
 } from '../src/render/start.js';
 import { SHOP_SIZES } from '../src/data/shops.js';
+import { SHOP_LOOKS, LOOK_IDS, DEFAULT_LOOK, shopLook } from '../src/data/looks.js';
+import { REACH, tendedBy, aloneRate, needsTending } from '../src/sim/kitchen.js';
+import { dishesAt } from '../src/data/menu.js';
+import { useLook, KITCHEN_LAYOUT } from '../src/sim/layout.js';
 import { WORLD_H } from '../src/sim/layout.js';
 import { createHelpers, updateHelpers } from '../src/sim/helper.js';
 import { UPGRADE_IDS } from '../src/data/upgrades.js';
@@ -777,6 +781,91 @@ function fullService(w, p) {
   // Every shop must be openable with no setup at all, or the size is a trap.
   check('every shop can be opened as it comes',
     Object.keys(SHOP_SIZES).every((id) => inHandOf({ ...plain, size: id }) > 0));
+}
+
+// --- 30. a stove only cooks while somebody is at it -----------------------
+{
+  const k = createKitchen();
+  const pan = k.stations.find((st) => st.id === 'pan');
+  const pot = k.stations.find((st) => st.id === 'pot');
+  const dish = dishesAt('pan')[0];
+  const soup = dishesAt('pot')[0];
+
+  pan.queue.push(dish);
+  updateKitchen(k, 2, FULL_SHOP, []);          // nobody in the kitchen
+  check('a griddle with nobody at it does not cook', pan.progress === 0);
+  check('and it says so', pan.rate === 0 && pan.tended === false);
+
+  updateKitchen(k, 2, FULL_SHOP, [{ x: pan.x, y: pan.y + 30 }]);
+  check('somebody standing at it cooks', pan.progress > 0);
+  check('at full speed', pan.rate === 1 && pan.tended === true);
+
+  // Reach has to be generous enough to stand at comfortably and tight enough
+  // that one cook cannot work the whole counter.
+  const far = { x: pan.x + REACH + 10, y: pan.y + 30 };
+  check('standing too far away does not count', tendedBy(pan, [far]) === false);
+  check('one cook cannot work every stove at once',
+    k.stations.filter((st) => tendedBy(st, [{ x: pan.x, y: pan.y + 30 }])).length
+      < k.stations.length);
+
+  // A pot of stock does not need watching, and saying otherwise would make
+  // the kitchen a worse model of a kitchen, not a harder game.
+  pot.queue.push(soup);
+  const before = pot.progress;
+  updateKitchen(k, 2, FULL_SHOP, []);
+  check('a stock pot simmers on its own', pot.progress > before);
+  check('though not quite as fast', aloneRate(pot) < 1);
+
+  // Whoever is free should go to the stove that is actually stuck.
+  const stuck = needsTending(k, FULL_SHOP);
+  check('an idle cook is sent to the stove that is stopped',
+    stuck && stuck.id === 'pan', stuck && stuck.id);
+
+  const quiet = createKitchen();
+  quiet.stations.find((st) => st.id === 'pot').queue.push(soup);
+  check('and is not sent to one that is coping',
+    needsTending(quiet, FULL_SHOP) === null);
+}
+
+// --- 31. the two rooms are two different rooms ----------------------------
+{
+  useLook('steel');
+  const steelStove = KITCHEN_LAYOUT.stations[0].y;
+  const steelBar = BAR.seats.map((s) => s.y);
+
+  useLook('wood');
+  const woodStove = KITCHEN_LAYOUT.stations[0].y;
+  const woodBar = BAR.seats.map((s) => s.y);
+
+  check('the counter is at a different height in each room',
+    steelStove !== woodStove, `${steelStove} vs ${woodStove}`);
+  check('and the ingredient bins come with it',
+    KITCHEN_LAYOUT.bins[0].y < woodStove);
+  check('the stools stand in different places',
+    steelBar.join() !== woodBar.join());
+  check('but both rooms seat the same people',
+    steelBar.length === woodBar.length && TOTAL_SEATS === 15);
+
+  // A kitchen built before the room was chosen would stand in the wrong place.
+  const built = createKitchen();
+  check('a kitchen built now stands on this room\'s counter',
+    built.stations[0].y === woodStove);
+
+  for (const id of LOOK_IDS) {
+    const L = shopLook(id);
+    check(`the ${id} room keeps its stools off the walls`,
+      L.bar.every((s) => s.x > 0 && s.x < 1280 && s.y > 0 && s.y < 720));
+  }
+  check('an unknown room falls back rather than breaking',
+    shopLook('nonsense').id === DEFAULT_LOOK);
+
+  // You have to be able to reach the ingredients without walking through the
+  // cabinets to get at them.
+  for (const id of LOOK_IDS) {
+    const L = shopLook(id);
+    check(`the ${id} room lets you reach its bins`, L.binY >= L.backWall - 60);
+    check(`and keeps you out of its cabinets`, L.backWall < L.stationY);
+  }
 }
 
 console.log(failures === 0 ? '\nALL PASS' : `\n${failures} FAILED`);

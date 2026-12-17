@@ -8,6 +8,7 @@ import { UPGRADES, UPGRADE_IDS, costAt, maxLevel, valueAt } from '../data/upgrad
 import { ORDER_MODES, PAY_MODES, STAFF, ROBOT } from '../data/operations.js';
 import { MENU } from '../data/menu.js';
 import { shopSize, DEFAULT_SHOP_SIZE } from '../data/shops.js';
+import { DEFAULT_LOOK } from '../data/looks.js';
 import { OWNER_CHOICES } from '../data/sprites.js';
 
 export function createProgress() {
@@ -17,7 +18,7 @@ export function createProgress() {
     levels,
     ops: { order: 'inperson', pay: 'inperson', staff: 0, robots: 0 },
     // Chosen before the first customer, and never changed after.
-    shop: { size: DEFAULT_SHOP_SIZE, owner: OWNER_CHOICES[0] },
+    shop: { size: DEFAULT_SHOP_SIZE, owner: OWNER_CHOICES[0], look: DEFAULT_LOOK },
   };
 }
 

@@ -13,6 +13,7 @@ import { UPGRADE_IDS } from './data/upgrades.js';
 import { maxLevel } from './data/upgrades.js';
 import { ORDER_MODES, PAY_MODES, STAFF, ROBOT } from './data/operations.js';
 import { SHOP_SIZES, DEFAULT_SHOP_SIZE } from './data/shops.js';
+import { SHOP_LOOKS, DEFAULT_LOOK } from './data/looks.js';
 import { OWNER_CHOICES } from './data/sprites.js';
 import { LANGS, getLang, setLang } from './i18n.js';
 
@@ -126,6 +127,7 @@ export function deserialize(text) {
   const shop = {
     size: SHOP_SIZES[rs.size] ? rs.size : DEFAULT_SHOP_SIZE,
     owner: OWNER_CHOICES.includes(rs.owner) ? rs.owner : OWNER_CHOICES[0],
+    look: SHOP_LOOKS[rs.look] ? rs.look : DEFAULT_LOOK,
   };
   const lang = LANGS.includes(raw.lang) ? raw.lang : null;
 

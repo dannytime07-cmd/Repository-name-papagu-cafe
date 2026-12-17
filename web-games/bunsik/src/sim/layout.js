@@ -2,6 +2,7 @@
 // world coordinates and design coordinates are the same thing.
 
 import { MENU, STATION_IDS, dishesAt } from '../data/menu.js';
+import { shopLook, DEFAULT_LOOK } from '../data/looks.js';
 
 export const WORLD_W = 1280;
 export const WORLD_H = 720;
@@ -31,17 +32,12 @@ export const TABLES = TABLE_X.map((x, i) => ({
 // The bar along the left wall: single seats, for people who came on their own.
 // They run down the wall and lean in slightly as they go, following the
 // perspective the shop is painted in.
-export const BAR = {
-  id: 'bar',
-  seats: [
-    { x: 136, y: 396 },
-    { x: 113, y: 504 },
-    { x: 89, y: 608 },
-  ],
-};
+// Filled in by useLook below, because where the stools stand is a fact about
+// the picture on the wall rather than about the game.
+export const BAR = { id: 'bar', seats: [] };
 
 export const TOTAL_SEATS =
-  TABLES.reduce((n, t) => n + t.seats.length, 0) + BAR.seats.length;
+  TABLES.reduce((n, t) => n + t.seats.length, 0) + shopLook(DEFAULT_LOOK).bar.length;
 
 // --- the kitchen ----------------------------------------------------------
 //
@@ -50,15 +46,13 @@ export const TOTAL_SEATS =
 // station keeps its own ingredients directly behind it: you pick up where you
 // are about to cook, and a busy station is visibly a busy stretch of counter.
 
-const STATION_Y = 282;
-const BIN_Y = 202;
 const BIN_GAP = 56;
 const STATION_MIN_W = 104;
 const STATION_GAP = 22;
 const COUNTER_LEFT = 212;
 const COUNTER_RIGHT = 1140;
 
-function layOutKitchen() {
+function layOutKitchen(stationY, binY) {
   const groups = STATION_IDS.map((id) => {
     const dishes = dishesAt(id);
     return { id, dishes, width: Math.max(STATION_MIN_W, dishes.length * BIN_GAP) };
@@ -71,14 +65,14 @@ function layOutKitchen() {
   const bins = [];
   for (const g of groups) {
     const centre = x + g.width / 2;
-    stations.push({ id: g.id, x: Math.round(centre), y: STATION_Y });
+    stations.push({ id: g.id, x: Math.round(centre), y: stationY });
     g.dishes.forEach((dishId, i) => {
       const offset = (i - (g.dishes.length - 1) / 2) * BIN_GAP;
       bins.push({
         ingredient: MENU[dishId].ingredient,
         dish: dishId,
         x: Math.round(centre + offset),
-        y: BIN_Y,
+        y: binY,
       });
     });
     x += g.width + STATION_GAP;
@@ -86,7 +80,20 @@ function layOutKitchen() {
   return { stations, bins };
 }
 
-export const KITCHEN_LAYOUT = layOutKitchen();
+// Rebuilt rather than replaced, so everything that already holds a reference
+// to it keeps working when the shop changes its look.
+export const KITCHEN_LAYOUT = { stations: [], bins: [] };
+
+export function useLook(id) {
+  const look = shopLook(id);
+  BAR.seats = look.bar.map((s) => ({ ...s }));
+  const built = layOutKitchen(look.stationY, look.binY);
+  KITCHEN_LAYOUT.stations = built.stations;
+  KITCHEN_LAYOUT.bins = built.bins;
+  return look;
+}
+
+useLook(DEFAULT_LOOK);
 
 // People take the nearest free table to the door, not the far corner, so they
 // stop crossing the whole shop and burning their own patience on the walk.

@@ -124,7 +124,6 @@ export const SHEET_FILES = {
   [MOOD_SHEETS.cross]: 'sheet-characters-cross.webp',
 };
 
-export const BACKGROUND_FILE = 'bg-shop.webp';
 
 // The tallest drawing on each sheet.
 const REF = {

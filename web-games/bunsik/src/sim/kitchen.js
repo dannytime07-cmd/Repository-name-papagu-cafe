@@ -12,7 +12,7 @@
 // `derived` — bins and stations for dishes that are not on the menu yet are
 // inert, and draw as shuttered.
 
-import { INGREDIENTS, MENU, DISH_BY_INGREDIENT, dishesAt } from '../data/menu.js';
+import { INGREDIENTS, MENU, STATIONS, DISH_BY_INGREDIENT, dishesAt } from '../data/menu.js';
 import { ORDER_MODES, PAY_MODES } from '../data/operations.js';
 import { KITCHEN_LAYOUT } from './layout.js';
 
@@ -53,22 +53,61 @@ export function cookTimeOf(dishId, d) { return MENU[dishId].cookTime * d.cookMul
 // What a station is busy with right now, or null.
 export function cooking(st) { return st.queue.length ? st.queue[0] : null; }
 
-export function updateKitchen(kitchen, dt, d = FULL_SHOP) {
+// How close you have to stand for a station to count as being worked.
+export const REACH = 84;
+
+export function tendedBy(st, cooks) {
+  for (const c of cooks) {
+    if (Math.hypot(c.x - st.x, c.y - (st.y + 30)) <= REACH) return true;
+  }
+  return false;
+}
+
+// `cooks` is everyone who could be working a station right now: you, and any
+// part-timer. A station nobody is at runs at whatever speed that kind of
+// cooking manages alone, which for a griddle or a chopping board is not at
+// all. The rate is left on the station so the shop can draw what is happening
+// without working it out a second time.
+export function updateKitchen(kitchen, dt, d = FULL_SHOP, cooks = null) {
   for (const st of kitchen.stations) {
     // Anything queued for a dish that has left the menu is dropped.
     if (st.queue.length) st.queue = st.queue.filter((id) => isOpen(d, id));
 
     const dishId = cooking(st);
-    if (!dishId) { st.progress = 0; continue; }
-    if (st.output.length >= d.outputCap) continue;
+    if (!dishId) { st.progress = 0; st.rate = 1; st.tended = false; continue; }
+    if (st.output.length >= d.outputCap) { st.rate = 0; continue; }
 
-    st.progress += dt;
+    // No list of cooks at all means nobody is being tracked, so everything
+    // cooks itself. That is what the headless checks want.
+    st.tended = cooks ? tendedBy(st, cooks) : true;
+    st.rate = st.tended ? 1 : aloneRate(st);
+    if (st.rate <= 0) continue;
+
+    st.progress += dt * st.rate;
     if (st.progress >= cookTimeOf(dishId, d)) {
       st.progress = 0;
       st.queue.shift();
       st.output.push({ dish: dishId });
     }
   }
+}
+
+export function aloneRate(st) {
+  const kind = STATIONS[st.id];
+  return kind && kind.tending !== undefined ? kind.tending : 1;
+}
+
+// Where a cook should go if they want to be useful: the station that is
+// stopped, or nearly, with the most work already put into it.
+export function needsTending(kitchen, d = FULL_SHOP) {
+  let best = null;
+  for (const st of kitchen.stations) {
+    if (!cooking(st)) continue;
+    if (st.output.length >= d.outputCap) continue;
+    if (aloneRate(st) >= 0.85) continue;
+    if (!best || st.progress > best.progress) best = st;
+  }
+  return best;
 }
 
 // Returns a carry object if the player picked something up, else null.

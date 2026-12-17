@@ -23,8 +23,8 @@ function prop(ctx, key, x, y, scale = 1, opts = {}) {
   return drawSprite(ctx, art.sheet, art.frame, x, y, art.scale * scale, opts);
 }
 
-export function drawFloor(ctx) {
-  if (drawBackground(ctx, WORLD_W, WORLD_H)) return;
+export function drawFloor(ctx, look) {
+  if (drawBackground(ctx, WORLD_W, WORLD_H, look)) return;
 
   // wall
   ctx.fillStyle = '#f0e2d0';
@@ -75,16 +75,25 @@ export function drawKitchen(ctx, kitchen, d = FULL_SHOP) {
     }
 
     if (dish) {
+      // A pan nobody is holding is a pan not cooking, and the player has to be
+      // able to see that from across the shop. The bar goes cold and the steam
+      // stops; what is left is a stove sitting there with food on it.
+      const stalled = st.rate !== undefined && st.rate < 1;
+      const dead = st.rate === 0;
       const t = st.progress / cookTimeOf(busyWith, d);
-      meter(ctx, st.x - 34, st.y + 20, 68, 7, t, '#ffd166');
-      // steam
-      ctx.fillStyle = 'rgba(255,255,255,.5)';
-      for (let i = 0; i < 3; i++) {
-        const p = (performance.now() / 700 + i * 0.33) % 1;
-        ctx.globalAlpha = (1 - p) * 0.5;
-        circle(ctx, st.x - 16 + i * 16, st.y - 30 - p * 26, 5 + p * 4, 'rgba(255,255,255,.7)');
+      meter(ctx, st.x - 34, st.y + 20, 68, 7, t, dead ? '#9a8f84' : stalled ? '#e9a13b' : '#ffd166');
+      if (dead) {
+        text(ctx, say('kitchen.comeHere'), st.x, st.y - 46,
+          { size: 14, color: '#fff', stroke: '#8c3b1e', align: 'center', weight: 700 });
+      } else {
+        ctx.fillStyle = 'rgba(255,255,255,.5)';
+        for (let i = 0; i < 3; i++) {
+          const p = (performance.now() / 700 + i * 0.33) % 1;
+          ctx.globalAlpha = (1 - p) * 0.5 * (stalled ? 0.4 : 1);
+          circle(ctx, st.x - 16 + i * 16, st.y - 30 - p * 26, 5 + p * 4, 'rgba(255,255,255,.7)');
+        }
+        ctx.globalAlpha = 1;
       }
-      ctx.globalAlpha = 1;
     }
     if (st.queue.length > 1) {
       text(ctx, `+${st.queue.length - 1}`, st.x + 34, st.y - 30, { size: 15, color: '#fff', stroke: '#2b2b33', align: 'center' });
