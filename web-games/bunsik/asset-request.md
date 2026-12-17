@@ -419,7 +419,7 @@ Row 3
 | 7 | `sheet-stations.png` |
 | 8 | `bg-shop.png` (기존 것을 덮어쓰기) |
 | 9 | `sheet-crew.png` |
-| 10 | `sheet-characters-happy.png` / `sheet-characters-cross.png` |
+| 10 | `sheet-characters-happy.png` / `sheet-characters-meh.png` / `sheet-characters-cross.png` |
 
 ---
 
@@ -427,7 +427,16 @@ Row 3
 
 한 명씩 걷기 프레임을 뽑으면 ChatGPT가 같은 인물을 일관되게 못 그립니다. 그래서 **움직임은 코드가 만들고, 표정만 시트를 통째로 다시 받습니다.**
 
-아래 프롬프트를 **두 번** 돌리고, 대괄호 부분만 바꿔주세요. 두 번 모두 **1차 캐릭터 시트와 추가 손님 4명 시트를 둘 다 첨부**해야 합니다. 손님이 20명으로 늘었으니 한 장에 5열 4행으로 받습니다.
+아래 프롬프트를 **세 번** 돌리고, 대괄호 부분만 바꿔주세요. 세 번 모두 **1차 캐릭터 시트와 추가 손님 4명 시트를 둘 다 첨부**해야 합니다. 손님이 20명으로 늘었으니 한 장에 5열 4행으로 받습니다.
+
+표정은 네 단계입니다. **지금 가진 시트가 "괜찮은 얼굴"이고 그게 가운데**입니다. 위로 한 칸이 기쁨, 아래로 두 칸이 별로와 화남입니다.
+
+| 단계 | 언제 나오나 | 시트 |
+|---|---|---|
+| 기쁨 | 음식을 막 받았을 때, 넉넉히 기다리고 먹는 중 | 새로 받음 |
+| 괜찮음 | 평범하게 기다리는 중 | 이미 있음 |
+| 별로 | 기다림이 절반 넘게 깎였을 때 | 새로 받음 |
+| 화남 | 거의 다 깎였을 때, 그냥 나갈 때 | 새로 받음 |
 
 ```
 Two character sheets are attached. Sheet A has 16 characters, sheet B has 4.
@@ -444,7 +453,11 @@ the attached sheets exactly.
 Change one thing only: each character's FACIAL EXPRESSION.
 
 Make all 20 of them [기쁨: visibly delighted — a bright open smile, raised
-cheeks, happy curved eyes, eyebrows lifted] [화남: visibly annoyed — frowning,
+cheeks, happy curved eyes, eyebrows lifted] [별로: unimpressed and a little
+bored — no smile, a small flat mouth, half-lowered eyelids, eyes looking
+slightly away, one eyebrow a touch higher than the other. NOT angry and NOT
+sad: just distinctly underwhelmed, the face of somebody who has been waiting a
+while and is no longer enjoying it] [화남: visibly annoyed — frowning,
 eyebrows lowered and drawn together, a flat or downturned mouth, impatient
 narrowed eyes].
 
@@ -466,4 +479,10 @@ no frames or boxes around the characters.
 
 **"빈 간격을 두라"가 중요합니다.** 지난번 음식 시트에서 오무라이스와 제육덮밥이 맞닿아서 한 덩어리로 잘렸습니다. 글자·말풍선·격자선을 금지하는 것도 같은 이유입니다 — 그림의 일부로 같이 잘려 들어갑니다.
 
-받으시면 `sheet-characters-happy.png` / `sheet-characters-cross.png` 로 `assets/`에 넣어주세요. 두 장이 다 들어와야 켭니다 — 한 장만 있으면 기쁜 얼굴은 바뀌는데 화난 얼굴은 안 바뀌어서 더 이상해 보입니다.
+받으시면 `assets/`에 각각 `sheet-characters-happy.png`, `sheet-characters-meh.png`, `sheet-characters-cross.png` 로 넣어주세요.
+
+**세 장이 다 들어와야 켭니다.** 한 장만 있으면 그 표정만 바뀌고 나머지는 평소 얼굴이라, 아예 표정이 없는 것보다 더 어색해 보입니다.
+
+### 별로인 얼굴이 제일 어렵습니다
+
+기쁨과 화남은 ChatGPT가 잘 그립니다. **"별로"는 슬픈 얼굴이나 약하게 화난 얼굴로 흘러가기 쉽습니다.** 받으시면 그것부터 보세요 — 눈썹이 가운데로 모여 있으면 화난 얼굴이고, 입꼬리가 아래로 처져 있으면 슬픈 얼굴입니다. 둘 다 아니고 **무표정에 가깝되 살짝 시큰둥**해야 맞습니다. 아니면 그 한 장만 다시 돌리시면 됩니다.

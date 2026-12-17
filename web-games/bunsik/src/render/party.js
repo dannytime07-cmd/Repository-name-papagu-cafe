@@ -18,10 +18,24 @@ function isSeated(p) {
 // How somebody is feeling, which picks the face they are drawn with. Read
 // from what is already true about them rather than stored, so it is never out
 // of step with what the player can see.
+// The ordinary sheet is the face of somebody who is fine, so it is the middle
+// of the ladder, not the bottom: above it is pleased, below it is unimpressed
+// and then properly cross. The thresholds are shares of that person's own
+// patience, so a grandmother and a student are each measured against what
+// they themselves will sit through.
+//
+// Patience stops draining the moment the food lands, so a face at the table
+// is a reading of how long that person waited for it.
+const MEH_BELOW = 0.58;
+const CROSS_BELOW = 0.3;
+
 function moodOf(p) {
   if (p.angry) return 'cross';
-  if (p.flash > 0 || p.state === 'eating') return 'happy';
-  if (p.patience / p.type.patience < 0.3) return 'cross';
+  if (p.flash > 0) return 'happy';   // the moment of being served, or of paying
+  const left = p.patience / p.type.patience;
+  if (left < CROSS_BELOW) return 'cross';
+  if (left < MEH_BELOW) return 'meh';
+  if (p.state === 'eating') return 'happy';
   return null;
 }
 

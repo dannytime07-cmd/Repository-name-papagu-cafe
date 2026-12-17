@@ -25,10 +25,15 @@ export const STATION_SHEET = 'stations';
 // by the same names as PEOPLE. A name missing from it simply keeps its
 // ordinary face, which is also what happens while the file is not there —
 // nothing is listed in SHEET_FILES until it exists, or every load is a 404.
-export const MOOD_SHEETS = { happy: 'characters_happy', cross: 'characters_cross' };
+export const MOOD_SHEETS = {
+  happy: 'characters_happy',
+  meh: 'characters_meh',
+  cross: 'characters_cross',
+};
 
 export const MOOD_ART = {
   happy: null,   // { sheet, scale, frames: { soldier: [x, y, w, h], ... } }
+  meh: null,
   cross: null,
 };
 
@@ -41,6 +46,7 @@ export const SHEET_FILES = {
   [PROPS_SHEET]: 'sheet-props.webp',
   [STATION_SHEET]: 'sheet-stations.webp',
   // [MOOD_SHEETS.happy]: 'sheet-characters-happy.webp',
+  // [MOOD_SHEETS.meh]: 'sheet-characters-meh.webp',
   // [MOOD_SHEETS.cross]: 'sheet-characters-cross.webp',
 };
 
