@@ -16,7 +16,15 @@ cd Repository-name-papagu-cafe/web-games/bunsik
 python dev-server.py
 ```
 
-**`-b master` 를 빼면 안 됩니다.** 저장소의 기본 브랜치는 `main` 인데, 거기에는 게임이 없습니다 — `index.html` 과 `pagu.jpg` 뿐입니다. 작업은 전부 `master` 에 있습니다. 그냥 `git clone` 하면 빈 저장소를 받은 것처럼 보입니다.
+**`-b master` 를 빼면 안 됩니다.** 저장소의 기본 브랜치가 아직 `main` 인데, 거기에는 게임이 없습니다 — `index.html` 과 `pagu.jpg` 뿐입니다. 작업은 전부 `master` 에 있어서, 그냥 `git clone` 하면 빈 저장소를 받은 것처럼 보입니다.
+
+기본 브랜치를 `master` 로 바꾸면(아래) `-b master` 없이도 됩니다. 붙여둬서 손해는 없습니다.
+
+### 기본 브랜치 바꾸기 (한 번만, 브라우저에서)
+
+1. https://github.com/dannytime07-cmd/Repository-name-papagu-cafe/settings/branches
+2. Default branch 의 ⇄ 버튼 → **master** → Update
+3. 바꾸고 나면 `main` 은 지워도 됩니다. `main` 의 커밋은 전부 `master` 안에 들어와 있어서 잃는 게 없습니다.
 
 `http://localhost:8777` 로 열립니다. 저장소 전체가 6MB 남짓이라 금방 받습니다.
 
