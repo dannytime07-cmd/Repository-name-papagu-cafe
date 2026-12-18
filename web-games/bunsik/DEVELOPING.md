@@ -11,10 +11,12 @@
 Git 과 Python 만 있으면 됩니다.
 
 ```
-git clone https://github.com/dannytime07-cmd/Repository-name-papagu-cafe.git
+git clone -b master https://github.com/dannytime07-cmd/Repository-name-papagu-cafe.git
 cd Repository-name-papagu-cafe/web-games/bunsik
 python dev-server.py
 ```
+
+**`-b master` 를 빼면 안 됩니다.** 저장소의 기본 브랜치는 `main` 인데, 거기에는 게임이 없습니다 — `index.html` 과 `pagu.jpg` 뿐입니다. 작업은 전부 `master` 에 있습니다. 그냥 `git clone` 하면 빈 저장소를 받은 것처럼 보입니다.
 
 `http://localhost:8777` 로 열립니다. 저장소 전체가 6MB 남짓이라 금방 받습니다.
 
@@ -46,11 +48,13 @@ node test/loop-test.mjs
 
 GitHub Pages 를 켜면 폰 브라우저에서 바로 됩니다. 터치 조작은 이미 들어가 있습니다.
 
+**먼저 GitHub 에 로그인되어 있어야 합니다.** 설정 페이지는 주인만 볼 수 있어서, 로그아웃 상태면 공개 저장소라도 404 가 뜹니다.
+
 **켜는 법** (한 번만, 브라우저에서):
 
 1. https://github.com/dannytime07-cmd/Repository-name-papagu-cafe/settings/pages
 2. Source → **Deploy from a branch**
-3. Branch → **master**, 폴더는 **/ (root)**
+3. Branch → **master** (`main` 아닙니다 — 거기엔 게임이 없습니다), 폴더는 **/ (root)**
 4. Save
 
 몇 분 뒤부터 이 주소로 열립니다.
